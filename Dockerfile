@@ -12,7 +12,7 @@ RUN cargo build --release -p php-server --no-default-features --features axum-se
     && cp target/release/php-server /usr/local/bin/php-server
 
 FROM debian:bookworm-slim AS php-rust-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgd3 libtidy5deb1 libxslt1.1 libexslt0 libxml2 zlib1g \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgd3 libtidy5deb1 libxslt1.1 libxml2 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 ENV PHP_ENGINE=php-rust
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
@@ -84,7 +84,9 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && rm -rf /tmp/onig-src
 RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs
+    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
+    && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
+    && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs
 WORKDIR /src/buzzs
 RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
     && ONIG_LIB_DIR=/opt/onig/lib \
