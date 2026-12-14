@@ -1,0 +1,88 @@
+# syntax=docker/dockerfile:1
+FROM ghcr.io/fokx/raddy:latest AS raddy-bin
+
+# 1. php-rust (glibc)
+FROM rust:bookworm AS builder-php-rust-glibc
+RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
+WORKDIR /src/php-rust/php-rust
+RUN cargo build --release -p php-server --no-default-features --features axum-server \
+    && strip target/release/php-server
+
+FROM debian:bookworm-slim AS php-rust-glibc
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+ENV PHP_ENGINE=php-rust
+COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
+COPY --from=builder-php-rust-glibc /src/php-rust/php-rust/target/release/php-server /usr/local/bin/php-server
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+# 2. php-rust (musl static)
+FROM rust:alpine AS builder-php-rust-musl
+RUN apk add --no-cache git musl-dev gcc binutils
+RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
+WORKDIR /src/php-rust/php-rust
+RUN cargo build --release -p php-server --no-default-features --features axum-server \
+    && strip target/release/php-server
+
+FROM busybox:musl AS php-rust-musl
+ENV PHP_ENGINE=php-rust
+COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
+COPY --from=builder-php-rust-musl /src/php-rust/php-rust/target/release/php-server /usr/local/bin/php-server
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+# 3. buzzs-rust-php-project (glibc)
+FROM rust:bookworm AS builder-buzzs-glibc
+RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential libonig-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs
+WORKDIR /src/buzzs
+RUN cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
+    && strip target/release/php-server
+
+FROM debian:bookworm-slim AS buzzs-glibc
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libonig5 \
+    && rm -rf /var/lib/apt/lists/*
+ENV PHP_ENGINE=buzzs
+COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
+COPY --from=builder-buzzs-glibc /src/buzzs/target/release/php-server /usr/local/bin/php-server
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+# 4. buzzs-rust-php-project (musl static)
+FROM rust:alpine AS builder-buzzs-musl
+RUN apk add --no-cache git musl-dev gcc g++ make curl binutils
+RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
+    && curl -fsSL -o onig.tar.gz "https://github.com/kkos/oniguruma/releases/download/v6.9.10/onig-6.9.10.tar.gz" \
+    && tar -xzf onig.tar.gz \
+    && cd onig-6.9.10 \
+    && ./configure --prefix=/opt/onig --disable-shared --enable-static --with-pic \
+    && make -j"$(nproc)" && make install \
+    && rm -rf /tmp/onig-src
+RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs
+WORKDIR /src/buzzs
+RUN ONIG_LIB_DIR=/opt/onig/lib RUSTFLAGS="-C target-feature=+crt-static" \
+    cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
+    && strip target/release/php-server
+
+FROM busybox:musl AS buzzs-musl
+ENV PHP_ENGINE=buzzs
+COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
+COPY --from=builder-buzzs-musl /src/buzzs/target/release/php-server /usr/local/bin/php-server
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

@@ -1,0 +1,11 @@
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	log {
+		output discard
+	}
+	reverse_proxy 127.0.0.1:9000
+}

@@ -1,0 +1,22 @@
+{
+	auto_https off
+	admin off
+
+	frankenphp {
+		num_threads 4
+	}
+}
+
+:80 {
+	root * /var/www/html
+
+	log {
+		output discard
+	}
+
+	php_server {
+		try_files {path} {path}/ /index.php?{query}
+	}
+
+	file_server
+}
