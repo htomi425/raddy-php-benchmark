@@ -3,7 +3,7 @@ FROM ghcr.io/fokx/raddy:latest AS raddy-bin
 
 # 1. php-rust (glibc)
 FROM rust:bookworm AS builder-php-rust-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential clang libclang-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential clang libclang-dev libgd-dev libtidy-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
 WORKDIR /src/php-rust/php-rust
@@ -12,7 +12,7 @@ RUN cargo build --release -p php-server --no-default-features --features axum-se
     && cp target/release/php-server /usr/local/bin/php-server
 
 FROM debian:bookworm-slim AS php-rust-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgd3 libtidy5deb1 libxslt1.1 libexslt0 libxml2 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 ENV PHP_ENGINE=php-rust
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
@@ -23,20 +23,21 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-# 2. php-rust (musl static)
+# 2. php-rust (musl)
 FROM rust:alpine AS builder-php-rust-musl
-RUN apk add --no-cache git musl-dev gcc binutils clang-dev
+RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib-dev
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
 WORKDIR /src/php-rust/php-rust
-RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
-    && LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
+RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
     && export LIBCLANG_PATH \
-    && RUSTFLAGS="-C target-feature=+crt-static" \
-       cargo build --release --target "$TARGET" -p php-server --no-default-features --features axum-server \
-    && strip "target/$TARGET/release/php-server" \
-    && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
+    && RUSTFLAGS="-C target-feature=-crt-static" \
+       cargo build --release -p php-server --no-default-features --features axum-server \
+    && strip target/release/php-server \
+    && cp target/release/php-server /usr/local/bin/php-server
 
-FROM busybox:musl AS php-rust-musl
+FROM alpine:latest AS php-rust-musl
+RUN apk add --no-cache ca-certificates libgd libxslt libxml2 zlib \
+    && (apk add --no-cache tidyhtml-libs || apk add --no-cache tidyhtml)
 ENV PHP_ENGINE=php-rust
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
 COPY --from=builder-php-rust-musl /usr/local/bin/php-server /usr/local/bin/php-server
@@ -82,7 +83,8 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && make -j"$(nproc)" && make install \
     && rm -rf /tmp/onig-src
 RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
-    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
+    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs
 WORKDIR /src/buzzs
 RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
     && ONIG_LIB_DIR=/opt/onig/lib \
