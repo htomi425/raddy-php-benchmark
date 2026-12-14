@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+import json
+import sys
+from pathlib import Path
+
+TAGS = [
+    ("frankenphp-glibc", "FrankenPHP 公式 (Go + C / glibc)"),
+    ("php-rust-glibc",   "php-rust × glibc (debian-slim)"),
+    ("php-rust-musl",    "php-rust × musl (busybox-static)"),
+    ("buzzs-glibc",      "buzzs × glibc (debian-slim)"),
+    ("buzzs-musl",       "buzzs × musl (busybox-static)"),
+]
+
+def load_oha(path: Path):
+    if not path.exists() or path.stat().st_size == 0:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    summary = data.get("summary", {})
+    lat = data.get("latencyPercentiles", {})
+    status_dist = data.get("statusCodeDistribution", {})
+    ok_200 = int(status_dist.get("200", 0))
+    total = sum(int(v) for v in status_dist.values())
+    errors = total - ok_200
+    return {
+        "rps": summary.get("requestsPerSec", 0.0) or 0.0,
+        "avg_ms": (summary.get("average", 0.0) or 0.0) * 1000.0,
+        "p50_ms": (lat.get("p50", 0.0) or 0.0) * 1000.0,
+        "p95_ms": (lat.get("p95", 0.0) or 0.0) * 1000.0,
+        "p99_ms": (lat.get("p99", 0.0) or 0.0) * 1000.0,
+        "ok_200": ok_200,
+        "errors": errors,
+    }
+
+def read_int(path: Path) -> int:
+    try:
+        return int(path.read_text(encoding="utf-8").strip())
+    except Exception:
+        return 0
+
+def parse_cpu_stat(path: Path) -> dict:
+    out = {}
+    if not path.exists():
+        return out
+    for line in path.read_text(encoding="utf-8").splitlines():
+        parts = line.strip().split()
+        if len(parts) == 2 and parts[1].isdigit():
+            out[parts[0]] = int(parts[1])
+    return out
+
+def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
+    rows = []
+    max_rps = -1.0
+    for tag, label in TAGS:
+        m = load_oha(results_dir / f"{tag}_{suffix}.json")
+        rows.append((tag, label, m))
+        if m and m["rps"] > max_rps and m["ok_200"] > 0:
+            max_rps = m["rps"]
+
+    lines = [
+        f"## {title}",
+        "",
+        "| 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for _, label, m in rows:
+        if not m:
+            lines.append(f"| {label} | - | - | - | - | - | - / - |")
+            continue
+        rps_str = f"**{m['rps']:,.1f}**" if m["rps"] == max_rps and max_rps > 0 else f"{m['rps']:,.1f}"
+        lines.append(
+            f"| {label} | {rps_str} | {m['avg_ms']:.2f} | {m['p50_ms']:.2f} | {m['p95_ms']:.2f} | {m['p99_ms']:.2f} | {m['ok_200']:,} / {m['errors']:,} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+def render_resource_table(results_dir: Path) -> str:
+    lines = [
+        "## 3. リソース効率比較（cgroup v2 計測）",
+        "",
+        "| 構成パターン | イメージサイズ | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for tag, label in TAGS:
+        img_mb = read_int(results_dir / f"{tag}_image_size.txt") / (1024 * 1024)
+        idle_mb = read_int(results_dir / f"{tag}_mem_idle_bytes.txt") / (1024 * 1024)
+        peak_mb = read_int(results_dir / f"{tag}_mem_peak_bytes.txt") / (1024 * 1024)
+        c_start = parse_cpu_stat(results_dir / f"{tag}_cpu_stat_start.txt")
+        c_end = parse_cpu_stat(results_dir / f"{tag}_cpu_stat_end.txt")
+        cpu_sec = max(0, c_end.get("usage_usec", 0) - c_start.get("usage_usec", 0)) / 1_000_000
+        throt_ms = max(0, c_end.get("throttled_usec", 0) - c_start.get("throttled_usec", 0)) / 1_000
+        lines.append(
+            f"| {label} | {img_mb:.1f} MiB | {idle_mb:.1f} MiB | {peak_mb:.1f} MiB | {cpu_sec:.2f} s | {throt_ms:.1f} ms |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+def main():
+    results_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "./results")
+    print(render_oha_table("1. CPU & JSON 処理性能 (`/index.php`)", results_dir, "cpu"))
+    print(render_oha_table("2. MySQL I/O 並行処理性能 (`/db.php`)", results_dir, "db"))
+    print(render_resource_table(results_dir))
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+RESULTS_DIR="./results"
+mkdir -p "${RESULTS_DIR}"
+
+ALL_TAGS=(
+  "frankenphp-glibc"
+  "php-rust-glibc"
+  "php-rust-musl"
+  "buzzs-glibc"
+  "buzzs-musl"
+)
+
+if [ -n "${TARGET_TAGS:-}" ]; then
+  read -r -a TAGS <<< "${TARGET_TAGS}"
+  echo "==> 個別再計測モード: ${TAGS[*]}"
+else
+  TAGS=("${ALL_TAGS[@]}")
+  echo "==> 全パターン計測モード: ${TAGS[*]}"
+fi
+
+configure_cpuset() {
+  local cores
+  cores=$(nproc 2>/dev/null || echo 1)
+  if [ "${cores}" -ge 6 ]; then
+    export CPUSET_APP="${CPUSET_APP:-0,1}"
+    export CPUSET_MYSQL="${CPUSET_MYSQL:-2,3}"
+    export CPUSET_BENCH="${CPUSET_BENCH:-4,5}"
+  elif [ "${cores}" -ge 4 ]; then
+    export CPUSET_APP="${CPUSET_APP:-0,1}"
+    export CPUSET_MYSQL="${CPUSET_MYSQL:-2}"
+    export CPUSET_BENCH="${CPUSET_BENCH:-3}"
+  else
+    local max_idx=$((cores - 1))
+    [ "${max_idx}" -lt 0 ] && max_idx=0
+    export CPUSET_APP="${CPUSET_APP:-0-${max_idx}}"
+    export CPUSET_MYSQL="${CPUSET_MYSQL:-0-${max_idx}}"
+    export CPUSET_BENCH="${CPUSET_BENCH:-0-${max_idx}}"
+  fi
+  echo "==> Host logical cores: ${cores} | Assigned cpuset -> APP:${CPUSET_APP}, MYSQL:${CPUSET_MYSQL}, BENCH:${CPUSET_BENCH}"
+}
+
+configure_cpuset
+
+read_cgroup_mem_peak() {
+  docker exec bench-app sh -c '
+    if [ -f /sys/fs/cgroup/memory.peak ]; then
+      cat /sys/fs/cgroup/memory.peak
+    elif [ -f /sys/fs/cgroup/memory/memory.max_usage_in_bytes ]; then
+      cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes
+    else
+      echo "0"
+    fi
+  '
+}
+
+read_cgroup_cpu_stat() {
+  docker exec bench-app sh -c '
+    if [ -f /sys/fs/cgroup/cpu.stat ]; then
+      cat /sys/fs/cgroup/cpu.stat
+    else
+      echo "usage_usec 0"
+    fi
+  '
+}
+
+docker compose up -d mysql
+until docker compose exec -T mysql mysqladmin ping -h localhost -ubench -pbenchpass --silent; do
+  sleep 2
+done
+
+for TAG in "${TAGS[@]}"; do
+  echo "=================================================="
+  echo " Benchmarking: ${REGISTRY_PREFIX:-raddy-php}:${TAG}"
+  echo "=================================================="
+
+  rm -f "${RESULTS_DIR}/${TAG}_"*.json "${RESULTS_DIR}/${TAG}_"*.txt
+
+  if [ "${TAG}" = "frankenphp-glibc" ]; then
+    CADDYFILE="./Caddyfile.frankenphp" IMAGE_TAG="${TAG}" docker compose up -d --force-recreate app
+  else
+    CADDYFILE="./Caddyfile" IMAGE_TAG="${TAG}" docker compose up -d --force-recreate app
+  fi
+
+  for _ in $(seq 1 15); do
+    if curl -fsS http://localhost:8080/index.php > /dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+
+  docker inspect bench-app bench-mysql --format '{{.Name}}: {{.HostConfig.CpusetCpus}}' > "${RESULTS_DIR}/${TAG}_cpuset.txt"
+  docker exec bench-app cat /sys/fs/cgroup/memory.current > "${RESULTS_DIR}/${TAG}_mem_idle_bytes.txt" 2>/dev/null || echo "0" > "${RESULTS_DIR}/${TAG}_mem_idle_bytes.txt"
+  read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_start.txt"
+  date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_start_usec.txt"
+
+  docker compose run --rm bench --no-tui -z 5s -c 50 http://app/index.php > /dev/null || true
+
+  docker compose run --rm bench --no-tui --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json" || true
+
+  docker compose run --rm bench --no-tui --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json" || true
+
+  date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_end_usec.txt"
+  read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_end.txt"
+  read_cgroup_mem_peak > "${RESULTS_DIR}/${TAG}_mem_peak_bytes.txt"
+
+  docker image inspect "${REGISTRY_PREFIX:-raddy-php}:${TAG}" --format "{{.Size}}" > "${RESULTS_DIR}/${TAG}_image_size.txt"
+
+  docker compose stop app && docker compose rm -f app
+done
+
+python3 summarize_bench.py "${RESULTS_DIR}" | tee "${RESULTS_DIR}/report.md"
+
+if [ -f "./plot_bench_charts.py" ] && python3 -c "import matplotlib, numpy" >/dev/null 2>&1; then
+  python3 plot_bench_charts.py "${RESULTS_DIR}" "${RESULTS_DIR}/benchmark_charts.png"
+else
+  echo "==> [SKIP] plot_bench_charts.py または matplotlib/numpy が未導入のためグラフ生成をスキップしました。"
+fi

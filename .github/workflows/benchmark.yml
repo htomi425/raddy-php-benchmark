@@ -1,0 +1,57 @@
+name: Run 5-Pattern Benchmark
+
+on:
+  workflow_run:
+    workflows: ["Build and Push Benchmark Images"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Log in to GHCR
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8ce7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull all 5 benchmark images
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          export REGISTRY_PREFIX="ghcr.io/${OWNER_LOWER}/raddy-php"
+          for TAG in frankenphp-glibc php-rust-glibc php-rust-musl buzzs-glibc buzzs-musl; do
+            docker pull "${REGISTRY_PREFIX}:${TAG}"
+            docker tag "${REGISTRY_PREFIX}:${TAG}" "raddy-php:${TAG}"
+          done
+
+      - name: Install Python plotting dependencies
+        run: python3 -m pip install --quiet matplotlib numpy
+
+      - name: Run 5-pattern benchmark and generate report
+        run: |
+          chmod +x run_bench_and_report.sh summarize_bench.py plot_bench_charts.py
+          ./run_bench_and_report.sh
+
+      - name: Commit benchmark results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/report.md results/benchmark_charts.png || true
+          git diff --staged --quiet || git commit -m "docs(bench): update 5-pattern benchmark results"
+          git push
+
+      - name: Upload benchmark artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e78b5d6faa1e7384b3a05b9fbb38 # v4.6.2
+        with:
+          name: benchmark-results
+          path: results/

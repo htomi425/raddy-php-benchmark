@@ -1,0 +1,60 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: bench-mysql
+    cpuset: "${CPUSET_MYSQL:-2,3}"
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: benchdb
+      MYSQL_USER: bench
+      MYSQL_PASSWORD: benchpass
+    command:
+      - --max-connections=500
+      - --max-connect-errors=100000
+      - --thread-cache-size=64
+      - --wait-timeout=60
+      - --interactive-timeout=60
+      - --skip-name-resolve
+    volumes:
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ubench", "-pbenchpass"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  app:
+    image: ${REGISTRY_PREFIX:-raddy-php}:${IMAGE_TAG:-php-rust-glibc}
+    container_name: bench-app
+    cpuset: "${CPUSET_APP:-0,1}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_USER: bench
+      DB_PASS: benchpass
+      DB_NAME: benchdb
+      DB_PORT: 3306
+      PHP_WORKERS: "4"
+    volumes:
+      - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./public:/var/www/html:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 512M
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    ports:
+      - "8080:80"
+
+  bench:
+    image: ghcr.io/hatoo/oha:latest
+    profiles: ["bench"]
+    cpuset: "${CPUSET_BENCH:-4,5}"
+    depends_on:
+      - app
