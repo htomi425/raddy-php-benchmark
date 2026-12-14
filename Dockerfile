@@ -26,7 +26,9 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # 2. php-rust (musl)
 FROM rust:alpine AS builder-php-rust-musl
 RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib-dev
-RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
+RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
+    && sed -i '/libxml_xpath_new_names/d; s/fn valuePop(ctxt: \*mut c_void) -> \*mut c_void;//; s/fn valuePush(ctxt: \*mut c_void, value: \*mut c_void) -> c_int;//' /src/php-rust/php-rust/crates/php-types/src/xsltio.rs \
+    && printf '\nunsafe fn valuePop(_ctxt: *mut c_void) -> *mut c_void { std::ptr::null_mut() }\nunsafe fn valuePush(_ctxt: *mut c_void, _value: *mut c_void) -> c_int { 0 }\n' >> /src/php-rust/php-rust/crates/php-types/src/xsltio.rs
 WORKDIR /src/php-rust/php-rust
 RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
     && export LIBCLANG_PATH \
@@ -88,7 +90,8 @@ RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git 
     && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
     && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs \
     && sed -i 's/libc::SIOCGIFNAME/libc::SIOCGIFNAME as _/g; s/libc::SIOCGIFADDR/libc::SIOCGIFADDR as _/g; s/msg\.msg_iovlen = iovecs\.len();/msg.msg_iovlen = iovecs.len() as _;/g; s/msg\.msg_controllen = ctl\.len();/msg.msg_controllen = ctl.len() as _;/g; s/msg\.msg_controllen = control_len;/msg.msg_controllen = control_len as _;/g; s/msg\.msg_controllen\.min/(msg.msg_controllen as usize).min/g' /src/buzzs/crates/php-sockets/src/sys.rs \
-    && sed -i 's/libc::semid_ds/[u64; 16]/g' /src/buzzs/crates/php-sysv/src/sys.rs
+    && sed -i 's/libc::semid_ds/[u64; 16]/g' /src/buzzs/crates/php-sysv/src/sys.rs \
+    && sed -i 's/bufs\.len()\.min(64);/bufs.len().min(64) as _;/g' /src/buzzs/crates/servers/single-process/src/sendfile.rs
 WORKDIR /src/buzzs
 RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
     && ONIG_LIB_DIR=/opt/onig/lib \
