@@ -3,19 +3,20 @@ FROM ghcr.io/fokx/raddy:latest AS raddy-bin
 
 # 1. php-rust (glibc)
 FROM rust:bookworm AS builder-php-rust-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential \
+RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential clang libclang-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
 WORKDIR /src/php-rust/php-rust
 RUN cargo build --release -p php-server --no-default-features --features axum-server \
-    && strip target/release/php-server
+    && strip target/release/php-server \
+    && cp target/release/php-server /usr/local/bin/php-server
 
 FROM debian:bookworm-slim AS php-rust-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 ENV PHP_ENGINE=php-rust
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
-COPY --from=builder-php-rust-glibc /src/php-rust/php-rust/target/release/php-server /usr/local/bin/php-server
+COPY --from=builder-php-rust-glibc /usr/local/bin/php-server /usr/local/bin/php-server
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
@@ -24,16 +25,21 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # 2. php-rust (musl static)
 FROM rust:alpine AS builder-php-rust-musl
-RUN apk add --no-cache git musl-dev gcc binutils
+RUN apk add --no-cache git musl-dev gcc binutils clang-dev
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
 WORKDIR /src/php-rust/php-rust
-RUN cargo build --release -p php-server --no-default-features --features axum-server \
-    && strip target/release/php-server
+RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
+    && LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
+    && export LIBCLANG_PATH \
+    && RUSTFLAGS="-C target-feature=+crt-static" \
+       cargo build --release --target "$TARGET" -p php-server --no-default-features --features axum-server \
+    && strip "target/$TARGET/release/php-server" \
+    && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
 
 FROM busybox:musl AS php-rust-musl
 ENV PHP_ENGINE=php-rust
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
-COPY --from=builder-php-rust-musl /src/php-rust/php-rust/target/release/php-server /usr/local/bin/php-server
+COPY --from=builder-php-rust-musl /usr/local/bin/php-server /usr/local/bin/php-server
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
@@ -44,17 +50,19 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 FROM rust:bookworm AS builder-buzzs-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential libonig-dev \
     && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs
+RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
 WORKDIR /src/buzzs
 RUN cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
-    && strip target/release/php-server
+    && strip target/release/php-server \
+    && cp target/release/php-server /usr/local/bin/php-server
 
 FROM debian:bookworm-slim AS buzzs-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libonig5 \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libonig5 libssl3 libpcre2-8-0 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 ENV PHP_ENGINE=buzzs
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
-COPY --from=builder-buzzs-glibc /src/buzzs/target/release/php-server /usr/local/bin/php-server
+COPY --from=builder-buzzs-glibc /usr/local/bin/php-server /usr/local/bin/php-server
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
@@ -63,7 +71,9 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # 4. buzzs-rust-php-project (musl static)
 FROM rust:alpine AS builder-buzzs-musl
-RUN apk add --no-cache git musl-dev gcc g++ make curl binutils
+RUN apk add --no-cache git musl-dev gcc g++ make curl binutils \
+    zlib-dev zlib-static openssl-dev openssl-libs-static pcre2-dev \
+    && (apk add --no-cache pcre2-static || true)
 RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && curl -fsSL -o onig.tar.gz "https://github.com/kkos/oniguruma/releases/download/v6.9.10/onig-6.9.10.tar.gz" \
     && tar -xzf onig.tar.gz \
@@ -71,16 +81,23 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && ./configure --prefix=/opt/onig --disable-shared --enable-static --with-pic \
     && make -j"$(nproc)" && make install \
     && rm -rf /tmp/onig-src
-RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs
+RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
 WORKDIR /src/buzzs
-RUN ONIG_LIB_DIR=/opt/onig/lib RUSTFLAGS="-C target-feature=+crt-static" \
-    cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
-    && strip target/release/php-server
+RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
+    && ONIG_LIB_DIR=/opt/onig/lib \
+       OPENSSL_STATIC=1 \
+       OPENSSL_LIB_DIR=/usr/lib \
+       OPENSSL_INCLUDE_DIR=/usr/include \
+       RUSTFLAGS="-C target-feature=+crt-static" \
+       cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-default-features --features fast \
+    && strip "target/$TARGET/release/php-server" \
+    && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
 
 FROM busybox:musl AS buzzs-musl
 ENV PHP_ENGINE=buzzs
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
-COPY --from=builder-buzzs-musl /src/buzzs/target/release/php-server /usr/local/bin/php-server
+COPY --from=builder-buzzs-musl /usr/local/bin/php-server /usr/local/bin/php-server
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
