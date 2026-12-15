@@ -43,26 +43,30 @@ configure_cpuset() {
 
 configure_cpuset
 
+read_cgroup_file() {
+  local path="$1"
+  docker exec bench-app /usr/local/bin/entrypoint --cat "$path" 2>/dev/null && return 0
+  docker exec bench-app cat "$path" 2>/dev/null && return 0
+  return 1
+}
+
 read_cgroup_mem_peak() {
-  docker exec bench-app sh -c '
-    if [ -f /sys/fs/cgroup/memory.peak ]; then
-      cat /sys/fs/cgroup/memory.peak
-    elif [ -f /sys/fs/cgroup/memory/memory.max_usage_in_bytes ]; then
-      cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes
-    else
-      echo "0"
-    fi
-  '
+  read_cgroup_file /sys/fs/cgroup/memory.peak || \
+    read_cgroup_file /sys/fs/cgroup/memory/memory.max_usage_in_bytes || \
+    echo "0"
 }
 
 read_cgroup_cpu_stat() {
-  docker exec bench-app sh -c '
-    if [ -f /sys/fs/cgroup/cpu.stat ]; then
-      cat /sys/fs/cgroup/cpu.stat
-    else
-      echo "usage_usec 0"
-    fi
-  '
+  if read_cgroup_file /sys/fs/cgroup/cpu.stat; then
+    return 0
+  fi
+  local ns
+  ns="$(read_cgroup_file /sys/fs/cgroup/cpuacct/cpuacct.usage || true)"
+  if [ -n "$ns" ]; then
+    echo "usage_usec $((ns / 1000))"
+  else
+    echo "usage_usec 0"
+  fi
 }
 
 docker compose up -d mysql
@@ -91,7 +95,7 @@ for TAG in "${TAGS[@]}"; do
   done
 
   docker inspect bench-app bench-mysql --format '{{.Name}}: {{.HostConfig.CpusetCpus}}' > "${RESULTS_DIR}/${TAG}_cpuset.txt"
-  docker exec bench-app cat /sys/fs/cgroup/memory.current > "${RESULTS_DIR}/${TAG}_mem_idle_bytes.txt" 2>/dev/null || echo "0" > "${RESULTS_DIR}/${TAG}_mem_idle_bytes.txt"
+  (read_cgroup_file /sys/fs/cgroup/memory.current || read_cgroup_file /sys/fs/cgroup/memory/memory.usage_in_bytes || echo "0") > "${RESULTS_DIR}/${TAG}_mem_idle_bytes.txt"
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_start.txt"
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_start_usec.txt"
 
