@@ -110,7 +110,7 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
        OPENSSL_LIB_DIR=/usr/lib \
        OPENSSL_INCLUDE_DIR=/usr/include \
        RUSTFLAGS="-C target-feature=+crt-static" \
-       cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-defatures --features fast \
+       cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-default-features --features fast \
     && strip "target/$TARGET/release/php-server" \
     && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
 
