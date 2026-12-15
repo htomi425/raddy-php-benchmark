@@ -31,8 +31,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
 # 2. php-rust (musl -> distroless/static-debian12)
 FROM rust:alpine AS builder-php-rust-musl
-RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib1g-dev \
-    && true
+RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib-dev
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
     && sed -i '/libxml_xpath_new_names/d; s/fn valuePop(ctxt: \*mut c_void) -> \*mut c_void;//; s/fn valuePush(ctxt: \*mut c_void, value: \*mut c_void) -> c_int;//' /src/php-rust/php-rust/crates/php-types/src/xsltio.rs \
     && printf '\nunsafe fn valuePop(_ctxt: *mut c_void) -> *mut c_void { std::ptr::null_mut() }\nunsafe fn valuePush(_ctxt: *mut c_void, _value: *mut c_void) -> c_int { 0 }\n' >> /src/php-rust/php-rust/crates/php-types/src/xsltio.rs
@@ -65,7 +64,7 @@ FROM rust:bookworm AS builder-buzzs-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential libonig-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
-    && sed -i 's/features = \["Min_sqlite_version_3_34_1"]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
 WORKDIR /src/buzzs
 RUN cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
     && strip target/release/php-server \
@@ -112,7 +111,6 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
        OPENSSL_INCLUDE_DIR=/usr/include \
        RUSTFLAGS="-C target-feature=+crt-static" \
        cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-defatures --features fast \
-     --no-default-features --features fast \
     && strip "target/$TARGET/release/php-server" \
     && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
 
