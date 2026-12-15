@@ -16,7 +16,7 @@ RUN cargo build --release -p php-server --no-default-features --features axum-se
     && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
-    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux)' | xargs -r -I{} cp --parents -L {} /runtime-libs/
+    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/
 
 FROM gcr.io/distroless/cc-debian12 AS php-rust-glibc
 ENV PHP_ENGINE=php-rust
@@ -70,7 +70,7 @@ RUN cargo build --release -p php-cli --bin php-server --no-default-features --fe
     && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
-    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux)' | xargs -r -I{} cp --parents -L {} /runtime-libs/
+    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/
 
 FROM gcr.io/distroless/cc-debian12 AS buzzs-glibc
 ENV PHP_ENGINE=buzzs
@@ -110,7 +110,8 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
        OPENSSL_LIB_DIR=/usr/lib \
        OPENSSL_INCLUDE_DIR=/usr/include \
        RUSTFLAGS="-C target-feature=+crt-static" \
-       cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-default-features --features fast \
+       cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-defatures --features fast \
+     --no-default-features --features fast \
     && strip "target/$TARGET/release/php-server" \
     && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
 
