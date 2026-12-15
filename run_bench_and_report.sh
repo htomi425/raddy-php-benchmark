@@ -81,29 +81,38 @@ for TAG in "${TAGS[@]}"; do
 
   rm -f "${RESULTS_DIR}/${TAG}_"*.json "${RESULTS_DIR}/${TAG}_"*.txt
 
+  export IMAGE_TAG="${TAG}"
   if [ "${TAG}" = "frankenphp-glibc" ]; then
-    CADDYFILE="./Caddyfile.frankenphp" IMAGE_TAG="${TAG}" docker compose up -d --force-recreate app
+    export CADDYFILE="./Caddyfile.frankenphp"
   else
-    CADDYFILE="./Caddyfile" IMAGE_TAG="${TAG}" docker compose up -d --force-recreate app
+    export CADDYFILE="./Caddyfile"
   fi
+  docker compose up -d --force-recreate app
 
-  for _ in $(seq 1 15); do
+  ready=0
+  for _ in $(seq 1 20); do
     if curl -fsS http://localhost:8080/index.php > /dev/null 2>&1; then
+      ready=1
       break
     fi
     sleep 1
   done
+  if [ "$ready" -ne 1 ]; then
+    echo "ERROR: ${TAG} failed healthcheck on http://localhost:8080/index.php"
+    docker logs bench-app || true
+    exit 1
+  fi
 
   docker inspect bench-app bench-mysql --format '{{.Name}}: {{.HostConfig.CpusetCpus}}' > "${RESULTS_DIR}/${TAG}_cpuset.txt"
   (read_cgroup_file /sys/fs/cgroup/memory.current || read_cgroup_file /sys/fs/cgroup/memory/memory.usage_in_bytes || echo "0") > "${RESULTS_DIR}/${TAG}_mem_idle_bytes.txt"
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_start.txt"
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_start_usec.txt"
 
-  docker compose run --rm bench --no-tui -z 5s -c 50 http://app/index.php > /dev/null || true
+  docker compose run --rm --no-deps bench --no-tui -z 5s -c 50 http://app/index.php > /dev/null || true
 
-  docker compose run --rm bench --no-tui --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json" || true
+  docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json" || true
 
-  docker compose run --rm bench --no-tui --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json" || true
+  docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json" || true
 
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_end_usec.txt"
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_end.txt"
