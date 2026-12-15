@@ -1,29 +1,35 @@
 # syntax=docker/dockerfile:1
 FROM ghcr.io/fokx/raddy:latest AS raddy-bin
 
-# 1. php-rust (glibc)
+FROM rust:alpine AS builder-entrypoint
+COPY entrypoint.rs /tmp/entrypoint.rs
+RUN RUSTFLAGS="-C target-feature=+crt-static" rustc -O /tmp/entrypoint.rs -o /usr/local/bin/entrypoint \
+    && strip /usr/local/bin/entrypoint
+
+# 1. php-rust (glibc -> distroless/cc-debian12)
 FROM rust:bookworm AS builder-php-rust-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential clang libclang-dev libgd-dev libtidy-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential clang libclang-dev libgd-dev libtidy-dev libgd3 libtidy5deb1 libxslt1.1 libxml2 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
 WORKDIR /src/php-rust/php-rust
 RUN cargo build --release -p php-server --no-default-features --features axum-server \
     && strip target/release/php-server \
-    && cp target/release/php-server /usr/local/bin/php-server
+    && cp target/release/php-server /usr/local/bin/php-server \
+    && mkdir -p /runtime-libs \
+    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux)' | xargs -r -I{} cp --parents -L {} /runtime-libs/
 
-FROM debian:bookworm-slim AS php-rust-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgd3 libtidy5deb1 libxslt1.1 libxml2 zlib1g \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/cc-debian12 AS php-rust-glibc
 ENV PHP_ENGINE=php-rust
+ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
+COPY --from=builder-php-rust-glibc /runtime-libs/ /
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
 COPY --from=builder-php-rust-glibc /usr/local/bin/php-server /usr/local/bin/php-server
+COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
 EXPOSE 80
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
-# 2. php-rust (musl)
+# 2. php-rust (musl -> distroless/static-debian12)
 FROM rust:alpine AS builder-php-rust-musl
 RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib-dev
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
@@ -35,21 +41,25 @@ RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)")
     && RUSTFLAGS="-C target-feature=-crt-static" \
        cargo build --release -p php-server --no-default-features --features axum-server \
     && strip target/release/php-server \
-    && cp target/release/php-server /usr/local/bin/php-server
+    && cp target/release/php-server /usr/local/bin/php-server \
+    && mkdir -p /runtime-libs/lib \
+    && cp -L /lib/ld-musl-*.so.1 /runtime-libs/lib/ \
+    && for p in $(ldd /usr/local/bin/php-server | awk '/=> \// {print $3}'); do \
+         mkdir -p "/runtime-libs$(dirname "$p")" && cp -L "$p" "/runtime-libs$p"; \
+       done
 
-FROM alpine:latest AS php-rust-musl
-RUN apk add --no-cache ca-certificates libgd libxslt libxml2 zlib \
-    && (apk add --no-cache tidyhtml-libs || apk add --no-cache tidyhtml)
+FROM gcr.io/distroless/static-debian12 AS php-rust-musl
 ENV PHP_ENGINE=php-rust
+ENV LD_LIBRARY_PATH=/usr/lib:/lib
+COPY --from=builder-php-rust-musl /runtime-libs/ /
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
 COPY --from=builder-php-rust-musl /usr/local/bin/php-server /usr/local/bin/php-server
+COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
 EXPOSE 80
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
-# 3. buzzs-rust-php-project (glibc)
+# 3. buzzs-rust-php-project (glibc -> distroless/cc-debian12)
 FROM rust:bookworm AS builder-buzzs-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential libonig-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -58,21 +68,22 @@ RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git 
 WORKDIR /src/buzzs
 RUN cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
     && strip target/release/php-server \
-    && cp target/release/php-server /usr/local/bin/php-server
+    && cp target/release/php-server /usr/local/bin/php-server \
+    && mkdir -p /runtime-libs \
+    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux)' | xargs -r -I{} cp --parents -L {} /runtime-libs/
 
-FROM debian:bookworm-slim AS buzzs-glibc
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libonig5 libssl3 libpcre2-8-0 zlib1g \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/cc-debian12 AS buzzs-glibc
 ENV PHP_ENGINE=buzzs
+ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
+COPY --from=builder-buzzs-glibc /runtime-libs/ /
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
 COPY --from=builder-buzzs-glibc /usr/local/bin/php-server /usr/local/bin/php-server
+COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
 EXPOSE 80
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
-# 4. buzzs-rust-php-project (musl static)
+# 4. buzzs-rust-php-project (musl static -> distroless/static-debian12)
 FROM rust:alpine AS builder-buzzs-musl
 RUN apk add --no-cache git musl-dev gcc g++ make curl binutils \
     zlib-dev zlib-static openssl-dev openssl-libs-static pcre2-dev \
@@ -103,12 +114,11 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
     && strip "target/$TARGET/release/php-server" \
     && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
 
-FROM busybox:musl AS buzzs-musl
+FROM gcr.io/distroless/static-debian12 AS buzzs-musl
 ENV PHP_ENGINE=buzzs
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
 COPY --from=builder-buzzs-musl /usr/local/bin/php-server /usr/local/bin/php-server
+COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
 EXPOSE 80
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint"]
