@@ -13,12 +13,17 @@ use raddy_core::module::ModuleRegistration;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 
 php_memlimit::install_global_allocator!();
+
+const STAT_TTL_MS: u64 = 2000;
+const MAX_CACHE_ENTRIES: usize = 1024;
+const MAX_STATIC_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 struct PhpEmbedConfig {
@@ -32,6 +37,12 @@ struct PhpEmbedConfig {
     front_controller: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct StaticCacheConfig {
+    #[serde(default = "default_root")]
+    root: PathBuf,
+}
+
 fn default_root() -> PathBuf {
     PathBuf::from("/var/www/html")
 }
@@ -42,12 +53,192 @@ fn default_queue() -> usize {
     512
 }
 
+struct CachedStatic {
+    file: PathBuf,
+    body: Bytes,
+    content_type: Option<HeaderValue>,
+    etag: HeaderValue,
+    len: u64,
+    modified: Option<SystemTime>,
+    checked_ms: AtomicU64,
+}
+
+pub struct StaticCacheHandler {
+    root: PathBuf,
+    started: Instant,
+    cache: RwLock<HashMap<String, Arc<CachedStatic>>>,
+}
+
+impl StaticCacheHandler {
+    pub fn from_config(val: serde_json::Value) -> Result<Arc<dyn Handler>> {
+        let cfg: StaticCacheConfig = serde_json::from_value(val)
+            .map_err(|e| CoreError::Config(format!("static_cache config error: {e}")))?;
+        Ok(Arc::new(Self {
+            root: cfg.root,
+            started: Instant::now(),
+            cache: RwLock::new(HashMap::new()),
+        }))
+    }
+
+    #[inline]
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+
+    fn resolve_path(&self, req_path: &str) -> Option<PathBuf> {
+        let mut out = self.root.clone();
+        for seg in req_path.split('/') {
+            if seg.is_empty() || seg == "." {
+                continue;
+            }
+            if seg == ".." || seg.contains('\0') {
+                return None;
+            }
+            out.push(seg);
+        }
+        Some(out)
+    }
+
+    fn lookup_cached(&self, req_path: &str) -> Option<Arc<CachedStatic>> {
+        let now = self.now_ms();
+        let guard = self.cache.read().ok()?;
+        let entry = guard.get(req_path)?;
+        let last = entry.checked_ms.load(Ordering::Relaxed);
+        if now.saturating_sub(last) <= STAT_TTL_MS {
+            return Some(Arc::clone(entry));
+        }
+        let meta = std::fs::metadata(&entry.file).ok()?;
+        if meta.len() == entry.len && meta.modified().ok() == entry.modified {
+            entry.checked_ms.store(now, Ordering::Relaxed);
+            Some(Arc::clone(entry))
+        } else {
+            None
+        }
+    }
+}
+
+fn mime_from_ext(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?;
+    match ext.to_ascii_lowercase().as_str() {
+        "js" | "mjs" => Some("text/javascript; charset=utf-8"),
+        "css" => Some("text/css; charset=utf-8"),
+        "html" | "htm" => Some("text/html; charset=utf-8"),
+        "json" => Some("application/json; charset=utf-8"),
+        "svg" => Some("image/svg+xml"),
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "ico" => Some("image/x-icon"),
+        "wasm" => Some("application/wasm"),
+        "txt" => Some("text/plain; charset=utf-8"),
+        "xml" => Some("application/xml; charset=utf-8"),
+        "woff2" => Some("font/woff2"),
+        "woff" => Some("font/woff"),
+        _ => None,
+    }
+}
+
+fn make_etag(len: u64, modified: Option<SystemTime>) -> HeaderValue {
+    let secs = modified
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    HeaderValue::from_str(&format!("\"{len:x}-{secs:x}\""))
+        .unwrap_or_else(|_| HeaderValue::from_static("\"0\""))
+}
+
+#[async_trait]
+impl Handler for StaticCacheHandler {
+    async fn handle(&self, ctx: &mut Context) -> Result<()> {
+        let req_path = ctx.uri.path();
+        let entry = if let Some(hit) = self.lookup_cached(req_path) {
+            hit
+        } else {
+            let Some(file) = self.resolve_path(req_path) else {
+                ctx.set_response(StatusCode::BAD_REQUEST, Bytes::from_static(b"Bad Request"));
+                return Ok(());
+            };
+            let meta = match std::fs::metadata(&file) {
+                Ok(m) if m.is_file() && m.len() <= MAX_STATIC_FILE_BYTES => m,
+                _ => {
+                    ctx.set_response(StatusCode::NOT_FOUND, Bytes::from_static(b"Not Found"));
+                    return Ok(());
+                }
+            };
+            let body = match std::fs::read(&file) {
+                Ok(b) => Bytes::from(b),
+                Err(_) => {
+                    ctx.set_response(StatusCode::NOT_FOUND, Bytes::from_static(b"Not Found"));
+                    return Ok(());
+                }
+            };
+            let len = meta.len();
+            let modified = meta.modified().ok();
+            let content_type = mime_from_ext(&file).map(HeaderValue::from_static);
+            let etag = make_etag(len, modified);
+            let entry = Arc::new(CachedStatic {
+                file,
+                body,
+                content_type,
+                etag,
+                len,
+                modified,
+                checked_ms: AtomicU64::new(self.now_ms()),
+            });
+            if let Ok(mut guard) = self.cache.write() {
+                if guard.len() < MAX_CACHE_ENTRIES {
+                    guard.insert(req_path.to_owned(), Arc::clone(&entry));
+                }
+            }
+            entry
+        };
+
+        if let Some(inm) = ctx.headers.get(http::header::IF_NONE_MATCH) {
+            if inm == &entry.etag {
+                ctx.status = Some(StatusCode::NOT_MODIFIED);
+                ctx.response_headers
+                    .insert(http::header::ETAG, entry.etag.clone());
+                ctx.response_body = Some(Bytes::new());
+                ctx.response_written = true;
+                return Ok(());
+            }
+        }
+
+        ctx.status = Some(StatusCode::OK);
+        if let Some(ct) = &entry.content_type {
+            ctx.response_headers
+                .insert(http::header::CONTENT_TYPE, ct.clone());
+        }
+        ctx.response_headers
+            .insert(http::header::ETAG, entry.etag.clone());
+        ctx.response_headers.insert(
+            http::header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=3600"),
+        );
+        ctx.response_body = Some(entry.body.clone());
+        ctx.response_written = true;
+        Ok(())
+    }
+}
+
+struct CachedRoute {
+    target: Target,
+    filename: PathBuf,
+    script_name_bytes: Vec<u8>,
+    path_translated_bytes: Vec<u8>,
+    path_info_bytes: Option<Vec<u8>>,
+    php_self_bytes: Vec<u8>,
+    checked_ms: AtomicU64,
+}
+
 pub struct PhpEmbedHandler {
     root: PathBuf,
     front_controller: Option<String>,
     pool: Pool,
     default_local: SocketAddr,
-    route_cache: RwLock<HashMap<String, Target>>,
+    started: Instant,
+    route_cache: RwLock<HashMap<String, Arc<CachedRoute>>>,
 }
 
 impl PhpEmbedHandler {
@@ -71,28 +262,30 @@ impl PhpEmbedHandler {
             front_controller: cfg.front_controller,
             pool,
             default_local: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 80),
+            started: Instant::now(),
             route_cache: RwLock::new(HashMap::new()),
         }))
     }
 
-    fn resolve_cached(&self, path: &str) -> Target {
-        if let Ok(guard) = self.route_cache.read() {
-            if let Some(target) = guard.get(path) {
-                match target {
-                    Target::Script { filename, .. } if filename.is_file() => return target.clone(),
-                    _ => {}
-                }
-            }
+    #[inline]
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+
+    fn resolve_cached(&self, path: &str) -> Option<Arc<CachedRoute>> {
+        let now = self.now_ms();
+        let guard = self.route_cache.read().ok()?;
+        let entry = guard.get(path)?;
+        let last = entry.checked_ms.load(Ordering::Relaxed);
+        if now.saturating_sub(last) <= STAT_TTL_MS {
+            return Some(Arc::clone(entry));
         }
-        let target = route::resolve(&self.root, path, self.front_controller.as_deref());
-        if matches!(target, Target::Script { .. }) {
-            if let Ok(mut guard) = self.route_cache.write() {
-                if guard.len() < 1024 {
-                    guard.insert(path.to_owned(), target.clone());
-                }
-            }
+        if entry.filename.is_file() {
+            entry.checked_ms.store(now, Ordering::Relaxed);
+            Some(Arc::clone(entry))
+        } else {
+            None
         }
-        target
     }
 }
 
@@ -100,6 +293,13 @@ inventory::submit! {
     ModuleRegistration {
         id: "php_embed",
         factory: PhpEmbedHandler::from_config,
+    }
+}
+
+inventory::submit! {
+    ModuleRegistration {
+        id: "static_cache",
+        factory: StaticCacheHandler::from_config,
     }
 }
 
@@ -121,30 +321,48 @@ fn map_method(m: &http::Method) -> PhpMethod {
 impl Handler for PhpEmbedHandler {
     async fn handle(&self, ctx: &mut Context) -> Result<()> {
         let path = ctx.uri.path();
-        let target = self.resolve_cached(path);
-
-        let (script_filename, script_name, path_info) = match &target {
-            Target::Script {
-                filename,
-                name,
-                path_info,
-            } => (filename, name, path_info),
-            Target::Static(_) => {
-                return Ok(());
-            }
-            Target::NotFound => {
-                ctx.set_response(StatusCode::NOT_FOUND, Bytes::from_static(b"Not Found"));
-                return Ok(());
-            }
-            Target::BadRequest => {
-                ctx.set_response(StatusCode::BAD_REQUEST, Bytes::from_static(b"Bad Request"));
-                return Ok(());
+        let cached = if let Some(hit) = self.resolve_cached(path) {
+            hit
+        } else {
+            let target = route::resolve(&self.root, path, self.front_controller.as_deref());
+            match &target {
+                Target::Script {
+                    filename,
+                    name,
+                    path_info,
+                } => {
+                    let entry = Arc::new(CachedRoute {
+                        filename: filename.clone(),
+                        script_name_bytes: name.as_bytes().to_vec(),
+                        path_translated_bytes: filename.as_os_str().as_encoded_bytes().to_vec(),
+                        path_info_bytes: path_info.as_deref().map(|s| s.as_bytes().to_vec()),
+                        php_self_bytes: cgi::php_self(name, path_info.as_deref()).into_bytes(),
+                        target,
+                        checked_ms: AtomicU64::new(self.now_ms()),
+                    });
+                    if let Ok(mut guard) = self.route_cache.write() {
+                        if guard.len() < MAX_CACHE_ENTRIES {
+                            guard.insert(path.to_owned(), Arc::clone(&entry));
+                        }
+                    }
+                    entry
+                }
+                Target::Static(_) => {
+                    return Ok(());
+                }
+                Target::NotFound => {
+                    ctx.set_response(StatusCode::NOT_FOUND, Bytes::from_static(b"Not Found"));
+                    return Ok(());
+                }
+                Target::BadRequest => {
+                    ctx.set_response(StatusCode::BAD_REQUEST, Bytes::from_static(b"Bad Request"));
+                    return Ok(());
+                }
             }
         };
 
         let header_len = ctx.headers.len();
         let mut lc_headers: Vec<(String, Vec<u8>)> = Vec::with_capacity(header_len);
-
         for (k, v) in &ctx.headers {
             lc_headers.push((k.as_str().to_owned(), v.as_bytes().to_vec()));
         }
@@ -169,7 +387,7 @@ impl Handler for PhpEmbedHandler {
             conn: &conn,
             document_root: &self.root,
         };
-        let vars = cgi::variables(&facts, &target);
+        let vars = cgi::variables(&facts, &cached.target);
         let php_headers: Vec<(Vec<u8>, Vec<u8>)> = lc_headers
             .into_iter()
             .map(|(k, v)| (k.into_bytes(), v))
@@ -180,9 +398,9 @@ impl Handler for PhpEmbedHandler {
             method: map_method(&ctx.method),
             protocol_version: 101,
             request_uri: Some(request_uri.as_bytes().to_vec()),
-            vpath: Some(script_name.as_bytes().to_vec()),
-            path_translated: Some(script_filename.as_os_str().as_encoded_bytes().to_vec()),
-            path_info: path_info.as_deref().map(|s| s.as_bytes().to_vec()),
+            vpath: Some(cached.script_name_bytes.clone()),
+            path_translated: Some(cached.path_translated_bytes.clone()),
+            path_info: cached.path_info_bytes.clone(),
             query_string: (!query.is_empty()).then(|| query.as_bytes().to_vec()),
             headers: php_headers,
             headers_original_case: orig_headers,
@@ -195,7 +413,7 @@ impl Handler for PhpEmbedHandler {
         let job = Job {
             request: php_req,
             vars,
-            php_self: cgi::php_self(script_name, path_info.as_deref()).into_bytes(),
+            php_self: cached.php_self_bytes.clone(),
             out: out_tx,
             is_static: false,
             declined: Arc::new(AtomicBool::new(false)),

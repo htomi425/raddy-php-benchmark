@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git pkg-config build-essential libonig-dev cmake \
     && rm -rf /var/lib/apt/lists/*
 
-RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
+RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
     && git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
     && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/buzzs/crates/php-cli/Cargo.toml \
@@ -63,7 +63,7 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && ./configure --prefix=/opt/onig --disable-shared --enable-static --with-pic \
     && make -j"$(nproc)" && make install \
     && rm -rf /tmp/onig-src
-RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
+RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
     && git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
     && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
@@ -118,7 +118,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git pkg-config build-essential clang libclang-dev libgd-dev libtidy-dev libgd3 libtidy5deb1 libxslt1.1 libxml2 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
-RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
+RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
     && git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
     && printf '\n[lib]\nname = "php_rust_server"\npath = "src/lib.rs"\n' >> /src/php-rust/php-rust/crates/php-server/Cargo.toml \
     && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
@@ -159,7 +159,7 @@ FROM rust:alpine AS builder-raddy-php-rust-musl
 ARG CARGO_PROFILE_RELEASE_LTO
 RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib-dev
 
-RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
+RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
     && git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
     && sed -i '/libxml_xpath_new_names/d; s/fn valuePop(ctxt: \*mut c_void) -> \*mut c_void;//; s/fn valuePush(ctxt: \*mut c_void, value: \*mut c_void) -> c_int;//' /src/php-rust/php-rust/crates/php-types/src/xsltio.rs \
     && printf '\nunsafe fn valuePop(_ctxt: *mut c_void) -> *mut c_void { std::ptr::null_mut() }\nunsafe fn valuePush(_ctxt: *mut c_void, _value: *mut c_void) -> c_int { 0 }\n' >> /src/php-rust/php-rust/crates/php-types/src/xsltio.rs \

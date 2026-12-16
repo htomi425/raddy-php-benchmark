@@ -16,7 +16,7 @@
               ],
               "handle": [
                 {
-                  "handler": "file_server",
+                  "handler": "static_cache",
                   "root": "/var/www/html"
                 }
               ],
