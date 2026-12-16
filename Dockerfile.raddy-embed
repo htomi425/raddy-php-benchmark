@@ -2,7 +2,8 @@
 FROM rust:alpine AS builder-entrypoint
 RUN apk add --no-cache musl-dev
 COPY entrypoint.rs /tmp/entrypoint.rs
-RUN rustc -O -C target-feature=+crt-static /tmp/entrypoint.rs -o /usr/local/bin/entrypoint
+RUN RUSTFLAGS="-C target-feature=+crt-static" rustc -O /tmp/entrypoint.rs -o /usr/local/bin/entrypoint \
+    && strip /usr/local/bin/entrypoint
 
 FROM rust:bookworm AS builder-raddy-buzzs-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -25,7 +26,8 @@ RUN CARGO_PROFILE_RELEASE_LTO=fat \
     && strip target/release/raddy-php-embed \
     && cp target/release/raddy-php-embed /usr/local/bin/raddy-php-embed \
     && mkdir -p /runtime-libs \
-    && ldd /usr/local/bin/raddy-php-embed | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/
+    && ldd /usr/local/bin/raddy-php-embed | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/ \
+    && rm -rf target /src
 
 FROM gcr.io/distroless/cc-debian12 AS raddy-buzzs-glibc
 ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
