@@ -39,6 +39,7 @@ services:
       PHP_WORKERS: "${PHP_WORKERS:-4}"
       BUZZS_QUEUE: "${BUZZS_QUEUE:-512}"
       BUZZS_NET_THREADS: "${BUZZS_NET_THREADS:-2}"
+      DIRECT_MODE: "${DIRECT_MODE:-1}"
     volumes:
       - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
       - ${CADDYFILE:-./Caddyfile}:/etc/frankenphp/Caddyfile:ro
