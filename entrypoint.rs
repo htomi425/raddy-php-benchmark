@@ -18,6 +18,8 @@ fn main() {
 
     let mut php_cmd = Command::new("/usr/local/bin/php-server");
     if engine == "buzzs" {
+        let queue = env::var("BUZZS_QUEUE").unwrap_or_else(|_| "512".to_string());
+        let net_threads = env::var("BUZZS_NET_THREADS").unwrap_or_else(|_| "2".to_string());
         php_cmd.args([
             "-l",
             "127.0.0.1:9000",
@@ -25,6 +27,10 @@ fn main() {
             "/var/www/html",
             "--php-threads",
             &workers,
+            "--queue",
+            &queue,
+            "--network-threads",
+            &net_threads,
         ]);
     } else {
         php_cmd.args([
