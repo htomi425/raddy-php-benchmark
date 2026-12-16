@@ -4,7 +4,7 @@ use http::{HeaderName, HeaderValue, StatusCode};
 use php_cli_server::parser::Method as PhpMethod;
 use php_cli_server::request::Request as PhpRequest;
 use php_server::cgi::{self, ConnVars, RequestFacts};
-use php_server::php::{Job, Pool, Refused};
+use php_server::php::{Job, Pool, Refused, WorkerConfig};
 use php_server::route::{self, Target};
 use raddy_core::context::Context;
 use raddy_core::error::{CoreError, Result};
@@ -35,6 +35,10 @@ struct PhpEmbedConfig {
     queue: usize,
     #[serde(default)]
     front_controller: Option<String>,
+    #[serde(default)]
+    worker: Option<String>,
+    #[serde(default)]
+    max_requests: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,6 +239,7 @@ struct CachedRoute {
 pub struct PhpEmbedHandler {
     root: PathBuf,
     front_controller: Option<String>,
+    worker_target: Option<(PathBuf, String)>,
     pool: Pool,
     default_local: SocketAddr,
     started: Instant,
@@ -246,13 +251,41 @@ impl PhpEmbedHandler {
         let cfg: PhpEmbedConfig = serde_json::from_value(val)
             .map_err(|e| CoreError::Config(format!("php_embed config error: {e}")))?;
 
+        let worker_cfg = cfg.worker.as_ref().map(|w| {
+            let p = Path::new(w);
+            let script = if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                cfg.root.join(w.trim_start_matches('/'))
+            };
+            let script_name = if let Ok(rel) = script.strip_prefix(&cfg.root) {
+                format!("/{}", rel.to_string_lossy().trim_start_matches('/'))
+            } else {
+                format!(
+                    "/{}",
+                    script
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("worker.php")
+                )
+            };
+            WorkerConfig {
+                script,
+                script_name,
+                max_requests: cfg.max_requests,
+            }
+        });
+        let worker_target = worker_cfg
+            .as_ref()
+            .map(|w| (w.script.clone(), w.script_name.clone()));
+
         let pool = Pool::start(
             cfg.threads,
             cfg.queue,
             &cfg.root,
             &[],
             php_cli::extensions::all,
-            None,
+            worker_cfg,
             None,
         )
         .map_err(|e| CoreError::Module(format!("php_embed Pool::start failed: {e}")))?;
@@ -260,6 +293,7 @@ impl PhpEmbedHandler {
         Ok(Arc::new(Self {
             root: cfg.root,
             front_controller: cfg.front_controller,
+            worker_target,
             pool,
             default_local: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 80),
             started: Instant::now(),
@@ -324,7 +358,16 @@ impl Handler for PhpEmbedHandler {
         let cached = if let Some(hit) = self.resolve_cached(path) {
             hit
         } else {
-            let target = route::resolve(&self.root, path, self.front_controller.as_deref());
+            let mut target = route::resolve(&self.root, path, self.front_controller.as_deref());
+            if matches!(target, Target::NotFound) {
+                if let Some((filename, name)) = &self.worker_target {
+                    target = Target::Script {
+                        filename: filename.clone(),
+                        name: name.clone(),
+                        path_info: None,
+                    };
+                }
+            }
             match &target {
                 Target::Script {
                     filename,

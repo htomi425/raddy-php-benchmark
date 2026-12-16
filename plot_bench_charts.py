@@ -9,15 +9,20 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 TAGS = [
-    ("frankenphp-glibc",    "FrankenPHP\n(glibc)"),
-    ("php-rust-glibc",      "php-rust\n(glibc)"),
-    ("php-rust-musl",       "php-rust\n(musl)"),
-    ("buzzs-glibc",         "buzzs\n(glibc)"),
-    ("buzzs-musl",          "buzzs\n(musl)"),
-    ("raddy-buzzs-glibc",   "Raddy+buzzs\n(glibc)"),
-    ("raddy-buzzs-musl",    "Raddy+buzzs\n(musl)"),
-    ("raddy-php-rust-glibc", "Raddy+phpr\n(glibc)"),
-    ("raddy-php-rust-musl",  "Raddy+phpr\n(musl)"),
+    ("frankenphp-glibc",         "FrankenPHP\n(glibc)"),
+    ("frankenphp-worker-glibc",  "FrankenPHP\nWorker"),
+    ("php-rust-glibc",           "php-rust\n(glibc)"),
+    ("php-rust-musl",            "php-rust\n(musl)"),
+    ("buzzs-glibc",              "buzzs\n(glibc)"),
+    ("buzzs-musl",               "buzzs\n(musl)"),
+    ("buzzs-worker-glibc",       "buzzs Wkr\n(glibc)"),
+    ("buzzs-worker-musl",        "buzzs Wkr\n(musl)"),
+    ("raddy-buzzs-glibc",        "Raddy+buzzs\n(glibc)"),
+    ("raddy-buzzs-musl",         "Raddy+buzzs\n(musl)"),
+    ("raddy-buzzs-worker-glibc", "Raddy+buzzs\nWkr(glibc)"),
+    ("raddy-buzzs-worker-musl",  "Raddy+buzzs\nWkr(musl)"),
+    ("raddy-php-rust-glibc",     "Raddy+phpr\n(glibc)"),
+    ("raddy-php-rust-musl",      "Raddy+phpr\n(musl)"),
 ]
 
 def load_oha(path: Path):
@@ -39,6 +44,10 @@ def get_rps(d: dict) -> float:
 
 def get_p99(d: dict) -> float:
     return (d.get("latencyPercentiles", {}).get("p99", 0.0) or 0.0) * 1000.0
+
+def set_xticks_labels(ax, x, labels):
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=7.5, rotation=18, ha="right")
 
 def main():
     results_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "./results")
@@ -83,7 +92,7 @@ def main():
         startup_ms.append(read_int(results_dir / f"{tag}_startup_ms.txt"))
         img_size.append(read_int(results_dir / f"{tag}_image_size.txt") / (1024 * 1024))
 
-    fig, axes = plt.subplots(3, 2, figsize=(16, 14), dpi=200)
+    fig, axes = plt.subplots(3, 2, figsize=(19, 14), dpi=200)
     kw = dict(linewidth=2.2, markersize=6.5)
 
     ax = axes[0, 0]
@@ -92,8 +101,7 @@ def main():
     ax.plot(x, post_rps, marker="^", label="/post.php (POST JSON)", color="#0ea5e9", **kw)
     ax.plot(x, static_rps, marker="D", label="/static/app.js (16KB)", color="#14b8a6", **kw)
     ax.set_title("HTTP / JSON / Static Throughput (Requests/sec - Higher is Better)")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8)
+    set_xticks_labels(ax, x, labels)
     ax.legend(fontsize=8)
     ax.grid(True, linestyle="--", alpha=0.35)
 
@@ -102,8 +110,7 @@ def main():
     ax.plot(x, db_rw_rps, marker="s", label="/db_rw.php (20-row R+W)", color="#059669", **kw)
     ax.plot(x, large_rps, marker="^", label="/large.php (Large JSON)", color="#6366f1", **kw)
     ax.set_title("DB & Large Payload Throughput (Requests/sec - Higher is Better)")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8)
+    set_xticks_labels(ax, x, labels)
     ax.legend(fontsize=8)
     ax.grid(True, linestyle="--", alpha=0.35)
 
@@ -113,8 +120,7 @@ def main():
     ax.plot(x, post_p99, marker="^", label="/post.php (POST JSON)", color="#eab308", **kw)
     ax.plot(x, static_p99, marker="D", label="/static/app.js (16KB)", color="#14b8a6", **kw)
     ax.set_title("HTTP / JSON / Static p99 Latency (ms - Lower is Better)")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8)
+    set_xticks_labels(ax, x, labels)
     ax.legend(fontsize=8)
     ax.grid(True, linestyle="--", alpha=0.35)
 
@@ -123,8 +129,7 @@ def main():
     ax.plot(x, db_rw_p99, marker="s", label="/db_rw.php (20-row R+W)", color="#b91c1c", **kw)
     ax.plot(x, large_p99, marker="^", label="/large.php (Large JSON)", color="#ec4899", **kw)
     ax.set_title("DB & Large Payload p99 Latency (ms - Lower is Better)")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8)
+    set_xticks_labels(ax, x, labels)
     ax.legend(fontsize=8)
     ax.grid(True, linestyle="--", alpha=0.35)
 
@@ -133,16 +138,14 @@ def main():
     ax.plot(x, mem_idle, marker="o", linestyle="--", label="Idle Memory (MiB)", color="#a78bfa", **kw)
     ax.fill_between(x, mem_idle, mem_peak, color="#8b5cf6", alpha=0.12)
     ax.set_title("cgroup v2 Memory Profile: Idle vs Peak (MiB - Lower is Better)")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8)
+    set_xticks_labels(ax, x, labels)
     ax.legend(fontsize=8)
     ax.grid(True, linestyle="--", alpha=0.35)
 
     ax = axes[2, 1]
     l1 = ax.plot(x, startup_ms, marker="o", label="Cold Start (ms)", color="#14b8a6", **kw)
     ax.set_ylabel("Cold Start (ms)", color="#0f766e", fontsize=9)
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8)
+    set_xticks_labels(ax, x, labels)
     ax.grid(True, linestyle="--", alpha=0.35)
     ax2 = ax.twinx()
     l2 = ax2.plot(x, img_size, marker="^", linestyle="--", label="Image Size (MiB)", color="#0ea5e9", **kw)
@@ -151,7 +154,7 @@ def main():
     ax.legend(lines, [l.get_label() for l in lines], fontsize=8, loc="upper right")
     ax.set_title("Cold Start Time (ms) & Docker Image Size (MiB - Lower is Better)")
 
-    fig.suptitle("Raddy + Rust PHP (Proxy vs In-Process) vs FrankenPHP Benchmark", fontsize=14, fontweight="bold")
+    fig.suptitle("Raddy + Rust PHP (Classic vs Worker / Proxy vs In-Process) vs FrankenPHP", fontsize=14, fontweight="bold")
     fig.tight_layout(rect=[0, 0.02, 1, 0.96])
     fig.savefig(out_path)
     print(f"Saved chart to {out_path}")

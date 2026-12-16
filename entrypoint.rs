@@ -34,6 +34,11 @@ fn main() {
             "--network-threads",
             &net_threads,
         ]);
+        let worker = env::var("BUZZS_WORKER").unwrap_or_default();
+        if !worker.is_empty() {
+            let max_requests = env::var("BUZZS_MAX_REQUESTS").unwrap_or_else(|_| "0".to_string());
+            php_cmd.args(["--worker", &worker, "--max-requests", &max_requests]);
+        }
     } else {
         let host = if direct_mode { "0.0.0.0" } else { "127.0.0.1" };
         let port = if direct_mode { "80" } else { "9000" };

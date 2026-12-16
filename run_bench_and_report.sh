@@ -6,12 +6,17 @@ mkdir -p "${RESULTS_DIR}"
 
 ALL_TAGS=(
   "frankenphp-glibc"
+  "frankenphp-worker-glibc"
   "php-rust-glibc"
   "php-rust-musl"
   "buzzs-glibc"
   "buzzs-musl"
+  "buzzs-worker-glibc"
+  "buzzs-worker-musl"
   "raddy-buzzs-glibc"
   "raddy-buzzs-musl"
+  "raddy-buzzs-worker-glibc"
+  "raddy-buzzs-worker-musl"
   "raddy-php-rust-glibc"
   "raddy-php-rust-musl"
 )
@@ -86,18 +91,45 @@ until docker compose exec -T mysql mysqladmin ping -h localhost -ubench -pbenchp
 done
 
 for TAG in "${TAGS[@]}"; do
+  export CADDYFILE="./Caddyfile"
+  export BUZZS_WORKER=""
+  export RADDY_EMBED_CONFIG="./raddy_embed.json"
+
+  case "${TAG}" in
+    frankenphp-glibc)
+      export IMAGE_TAG="frankenphp-glibc"
+      export CADDYFILE="./Caddyfile.frankenphp"
+      ;;
+    frankenphp-worker-glibc)
+      export IMAGE_TAG="frankenphp-glibc"
+      export CADDYFILE="./Caddyfile.frankenphp.worker"
+      ;;
+    buzzs-worker-glibc)
+      export IMAGE_TAG="buzzs-glibc"
+      export BUZZS_WORKER="/var/www/html/worker.php"
+      ;;
+    buzzs-worker-musl)
+      export IMAGE_TAG="buzzs-musl"
+      export BUZZS_WORKER="/var/www/html/worker.php"
+      ;;
+    raddy-buzzs-worker-glibc)
+      export IMAGE_TAG="raddy-buzzs-glibc"
+      export RADDY_EMBED_CONFIG="./raddy_embed.worker.json"
+      ;;
+    raddy-buzzs-worker-musl)
+      export IMAGE_TAG="raddy-buzzs-musl"
+      export RADDY_EMBED_CONFIG="./raddy_embed.worker.json"
+      ;;
+    *)
+      export IMAGE_TAG="${TAG}"
+      ;;
+  esac
+
   echo "=================================================="
-  echo " Benchmarking: ${REGISTRY_PREFIX:-raddy-php}:${TAG}"
+  echo " Benchmarking: ${TAG} (image: ${REGISTRY_PREFIX:-raddy-php}:${IMAGE_TAG})"
   echo "=================================================="
 
   rm -f "${RESULTS_DIR}/${TAG}_"*.json "${RESULTS_DIR}/${TAG}_"*.txt
-
-  export IMAGE_TAG="${TAG}"
-  if [ "${TAG}" = "frankenphp-glibc" ]; then
-    export CADDYFILE="./Caddyfile.frankenphp"
-  else
-    export CADDYFILE="./Caddyfile"
-  fi
 
   startup_start_ns=$(date +%s%N)
   docker compose up -d --force-recreate app
@@ -146,7 +178,7 @@ for TAG in "${TAGS[@]}"; do
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_end.txt"
   read_cgroup_mem_peak > "${RESULTS_DIR}/${TAG}_mem_peak_bytes.txt"
 
-  docker image inspect "${REGISTRY_PREFIX:-raddy-php}:${TAG}" --format "{{.Size}}" > "${RESULTS_DIR}/${TAG}_image_size.txt"
+  docker image inspect "${REGISTRY_PREFIX:-raddy-php}:${IMAGE_TAG}" --format "{{.Size}}" > "${RESULTS_DIR}/${TAG}_image_size.txt"
 
   docker compose stop app && docker compose rm -f app
 done

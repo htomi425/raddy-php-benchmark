@@ -1,0 +1,30 @@
+{
+	auto_https off
+	admin off
+
+	frankenphp {
+		num_threads 4
+	}
+}
+
+:80 {
+	root * /var/www/html
+
+	log {
+		output discard
+	}
+
+	handle /static/* {
+		file_server
+	}
+
+	handle {
+		php_server {
+			worker {
+				file /var/www/html/worker.php
+				num 4
+				match *
+			}
+		}
+	}
+}

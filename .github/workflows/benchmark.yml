@@ -1,4 +1,4 @@
-name: Run 9-Pattern Benchmark
+name: Run 14-Pattern Benchmark
 
 on:
   workflow_run:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       target_tags:
-        description: 'Space-separated image tags to benchmark (empty = all 9)'
+        description: 'Space-separated benchmark tags (empty = all 14)'
         required: false
         type: string
         default: ''
@@ -40,9 +40,7 @@ jobs:
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           export REGISTRY_PREFIX="ghcr.io/${OWNER_LOWER}/raddy-php"
           ALL_TAGS="frankenphp-glibc php-rust-glibc php-rust-musl buzzs-glibc buzzs-musl raddy-buzzs-glibc raddy-buzzs-musl raddy-php-rust-glibc raddy-php-rust-musl"
-          TAGS="${{ inputs.target_tags }}"
-          TAGS="${TAGS:-$ALL_TAGS}"
-          printf '%s\n' $TAGS | xargs -P 4 -I {} sh -c '
+          printf '%s\n' $ALL_TAGS | xargs -P 4 -I {} sh -c '
             docker pull "${REGISTRY_PREFIX}:{}" && docker tag "${REGISTRY_PREFIX}:{}" "raddy-php:{}"
           '
           docker pull mysql:8.0 &
@@ -52,7 +50,7 @@ jobs:
       - name: Install Python plotting dependencies
         run: python3 -m pip install --no-cache-dir --quiet matplotlib numpy
 
-      - name: Run 9-pattern benchmark and generate report
+      - name: Run 14-pattern benchmark and generate report
         env:
           TARGET_TAGS: ${{ inputs.target_tags }}
         run: |

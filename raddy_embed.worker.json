@@ -1,0 +1,41 @@
+{
+  "admin": {
+    "disabled": true
+  },
+  "apps": {
+    "http": {
+      "servers": {
+        "srv0": {
+          "listen": [":80"],
+          "routes": [
+            {
+              "match": [
+                {
+                  "path": ["/static/*"]
+                }
+              ],
+              "handle": [
+                {
+                  "handler": "static_cache",
+                  "root": "/var/www/html"
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "php_embed",
+                  "root": "/var/www/html",
+                  "threads": 4,
+                  "queue": 512,
+                  "worker": "/var/www/html/worker.php"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

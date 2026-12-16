@@ -39,11 +39,13 @@ services:
       PHP_WORKERS: "${PHP_WORKERS:-4}"
       BUZZS_QUEUE: "${BUZZS_QUEUE:-512}"
       BUZZS_NET_THREADS: "${BUZZS_NET_THREADS:-2}"
+      BUZZS_WORKER: "${BUZZS_WORKER:-}"
+      BUZZS_MAX_REQUESTS: "${BUZZS_MAX_REQUESTS:-0}"
       DIRECT_MODE: "${DIRECT_MODE:-1}"
     volumes:
       - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
       - ${CADDYFILE:-./Caddyfile}:/etc/frankenphp/Caddyfile:ro
-      - ./raddy_embed.json:/etc/caddy/raddy.json:ro
+      - ${RADDY_EMBED_CONFIG:-./raddy_embed.json}:/etc/caddy/raddy.json:ro
       - ./public:/var/www/html:ro
     sysctls:
       net.ipv4.ip_local_port_range: "1024 65535"
