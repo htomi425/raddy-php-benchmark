@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+ARG CARGO_PROFILE_RELEASE_LTO=fat
+
 FROM rust:alpine AS builder-entrypoint
 RUN apk add --no-cache musl-dev
 COPY entrypoint.rs /tmp/entrypoint.rs
@@ -7,6 +9,7 @@ RUN RUSTFLAGS="-C target-feature=+crt-static" rustc -O /tmp/entrypoint.rs -o /us
 
 # 1. Raddy + buzzs (glibc -> distroless/cc-debian12)
 FROM rust:bookworm AS builder-raddy-buzzs-glibc
+ARG CARGO_PROFILE_RELEASE_LTO
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git pkg-config build-essential libonig-dev cmake \
     && rm -rf /var/lib/apt/lists/*
@@ -17,13 +20,21 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/buzzs/crates/php-cli/Cargo.toml \
     && printf 'pub mod extensions;\n' > /src/buzzs/crates/php-cli/src/lib.rs
 
-COPY raddy-php-embed /src/raddy-php-embed
-RUN cp /src/buzzs/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml
+COPY raddy-php-embed/Cargo.toml /src/raddy-php-embed/Cargo.toml
+RUN cp /src/buzzs/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml \
+    && mkdir -p /src/raddy-php-embed/src \
+    && printf 'fn main() {}\n' > /src/raddy-php-embed/src/main.rs
 WORKDIR /src/raddy-php-embed
-RUN CARGO_PROFILE_RELEASE_LTO=fat \
+RUN CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
     RUSTFLAGS="-C target-cpu=x86-64-v3" \
-    cargo build --release \
+    cargo build --release
+COPY raddy-php-embed/src /src/raddy-php-embed/src
+RUN touch src/main.rs \
+    && CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+       RUSTFLAGS="-C target-cpu=x86-64-v3" \
+       cargo build --release \
     && strip target/release/raddy-php-embed \
     && cp target/release/raddy-php-embed /usr/local/bin/raddy-php-embed \
     && mkdir -p /runtime-libs \
@@ -41,6 +52,7 @@ ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/rad
 
 # 2. Raddy + buzzs (musl static -> distroless/static-debian12)
 FROM rust:alpine AS builder-raddy-buzzs-musl
+ARG CARGO_PROFILE_RELEASE_LTO
 RUN apk add --no-cache git musl-dev gcc g++ make curl binutils cmake \
     zlib-dev zlib-static openssl-dev openssl-libs-static pcre2-dev \
     && (apk add --no-cache pcre2-static || true)
@@ -63,15 +75,28 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/buzzs/crates/php-cli/Cargo.toml \
     && printf 'pub mod extensions;\n' > /src/buzzs/crates/php-cli/src/lib.rs
 
-COPY raddy-php-embed /src/raddy-php-embed
-RUN cp /src/buzzs/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml
+COPY raddy-php-embed/Cargo.toml /src/raddy-php-embed/Cargo.toml
+RUN cp /src/buzzs/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml \
+    && mkdir -p /src/raddy-php-embed/src \
+    && printf 'fn main() {}\n' > /src/raddy-php-embed/src/main.rs
 WORKDIR /src/raddy-php-embed
 RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
     && ONIG_LIB_DIR=/opt/onig/lib \
        OPENSSL_STATIC=1 \
        OPENSSL_LIB_DIR=/usr/lib \
        OPENSSL_INCLUDE_DIR=/usr/include \
-       CARGO_PROFILE_RELEASE_LTO=fat \
+       CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+       RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=x86-64-v3" \
+       cargo build --release --target "$TARGET"
+COPY raddy-php-embed/src /src/raddy-php-embed/src
+RUN touch src/main.rs \
+    && TARGET=$(rustc -vV | sed -n 's/^host: //p') \
+    && ONIG_LIB_DIR=/opt/onig/lib \
+       OPENSSL_STATIC=1 \
+       OPENSSL_LIB_DIR=/usr/lib \
+       OPENSSL_INCLUDE_DIR=/usr/include \
+       CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
        CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
        RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=x86-64-v3" \
        cargo build --release --target "$TARGET" \
@@ -88,6 +113,7 @@ ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/rad
 
 # 3. Raddy + php-rust (glibc -> distroless/cc-debian12)
 FROM rust:bookworm AS builder-raddy-php-rust-glibc
+ARG CARGO_PROFILE_RELEASE_LTO
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git pkg-config build-essential clang libclang-dev libgd-dev libtidy-dev libgd3 libtidy5deb1 libxslt1.1 libxml2 zlib1g \
     && rm -rf /var/lib/apt/lists/*
@@ -97,13 +123,21 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '\n[lib]\nname = "php_rust_server"\npath = "src/lib.rs"\n' >> /src/php-rust/php-rust/crates/php-server/Cargo.toml \
     && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
 
-COPY raddy-php-rust-embed /src/raddy-php-rust-embed
-RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock
+COPY raddy-php-rust-embed/Cargo.toml /src/raddy-php-rust-embed/Cargo.toml
+RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock \
+    && mkdir -p /src/raddy-php-rust-embed/src \
+    && printf 'fn main() {}\n' > /src/raddy-php-rust-embed/src/main.rs
 WORKDIR /src/raddy-php-rust-embed
-RUN CARGO_PROFILE_RELEASE_LTO=fat \
+RUN CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
     RUSTFLAGS="-C target-cpu=x86-64-v3" \
-    cargo build --release \
+    cargo build --release
+COPY raddy-php-rust-embed/src /src/raddy-php-rust-embed/src
+RUN touch src/main.rs \
+    && CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+       RUSTFLAGS="-C target-cpu=x86-64-v3" \
+       cargo build --release \
     && strip target/release/raddy-php-rust-embed \
     && cp target/release/raddy-php-rust-embed /usr/local/bin/raddy-php-embed \
     && mkdir -p /runtime-libs \
@@ -121,6 +155,7 @@ ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/rad
 
 # 4. Raddy + php-rust (musl -> distroless/static-debian12)
 FROM rust:alpine AS builder-raddy-php-rust-musl
+ARG CARGO_PROFILE_RELEASE_LTO
 RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib-dev
 
 RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
@@ -130,12 +165,22 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '\n[lib]\nname = "php_rust_server"\npath = "src/lib.rs"\n' >> /src/php-rust/php-rust/crates/php-server/Cargo.toml \
     && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
 
-COPY raddy-php-rust-embed /src/raddy-php-rust-embed
-RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock
+COPY raddy-php-rust-embed/Cargo.toml /src/raddy-php-rust-embed/Cargo.toml
+RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock \
+    && mkdir -p /src/raddy-php-rust-embed/src \
+    && printf 'fn main() {}\n' > /src/raddy-php-rust-embed/src/main.rs
 WORKDIR /src/raddy-php-rust-embed
 RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
     && export LIBCLANG_PATH \
-    && CARGO_PROFILE_RELEASE_LTO=fat \
+    && CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+       RUSTFLAGS="-C target-feature=-crt-static -C target-cpu=x86-64-v3" \
+       cargo build --release
+COPY raddy-php-rust-embed/src /src/raddy-php-rust-embed/src
+RUN touch src/main.rs \
+    && LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
+    && export LIBCLANG_PATH \
+    && CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
        CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
        RUSTFLAGS="-C target-feature=-crt-static -C target-cpu=x86-64-v3" \
        cargo build --release \

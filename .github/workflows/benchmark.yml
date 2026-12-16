@@ -5,6 +5,12 @@ on:
     workflows: ["Build and Push Benchmark Images"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      target_tags:
+        description: 'Space-separated image tags to benchmark (empty = all 9)'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: benchmark-${{ github.ref }}
@@ -33,7 +39,9 @@ jobs:
         run: |
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           export REGISTRY_PREFIX="ghcr.io/${OWNER_LOWER}/raddy-php"
-          TAGS="frankenphp-glibc php-rust-glibc php-rust-musl buzzs-glibc buzzs-musl raddy-buzzs-glibc raddy-buzzs-musl raddy-php-rust-glibc raddy-php-rust-musl"
+          ALL_TAGS="frankenphp-glibc php-rust-glibc php-rust-musl buzzs-glibc buzzs-musl raddy-buzzs-glibc raddy-buzzs-musl raddy-php-rust-glibc raddy-php-rust-musl"
+          TAGS="${{ inputs.target_tags }}"
+          TAGS="${TAGS:-$ALL_TAGS}"
           printf '%s\n' $TAGS | xargs -P 4 -I {} sh -c '
             docker pull "${REGISTRY_PREFIX}:{}" && docker tag "${REGISTRY_PREFIX}:{}" "raddy-php:{}"
           '
@@ -45,6 +53,8 @@ jobs:
         run: python3 -m pip install --no-cache-dir --quiet matplotlib numpy
 
       - name: Run 9-pattern benchmark and generate report
+        env:
+          TARGET_TAGS: ${{ inputs.target_tags }}
         run: |
           chmod +x run_bench_and_report.sh summarize_bench.py plot_bench_charts.py
           ./run_bench_and_report.sh
@@ -54,7 +64,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add results/report.md results/benchmark_charts.png || true
-          git diff --staged --quiet || git commit -m "docs(bench): update 9-pattern benchmark results"
+          git diff --staged --quiet || git commit -m "docs(bench): update benchmark results [skip ci]"
           git push
 
       - name: Upload benchmark artifacts
