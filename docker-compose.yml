@@ -39,6 +39,7 @@ services:
       PHP_WORKERS: "4"
     volumes:
       - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ${CADDYFILE:-./Caddyfile}:/etc/frankenphp/Caddyfile:ro
       - ./public:/var/www/html:ro
     deploy:
       resources:
