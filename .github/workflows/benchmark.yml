@@ -1,10 +1,14 @@
-name: Run 5-Pattern Benchmark
+name: Run 9-Pattern Benchmark
 
 on:
   workflow_run:
     workflows: ["Build and Push Benchmark Images"]
     types: [completed]
   workflow_dispatch:
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   benchmark:
@@ -25,19 +29,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull all 5 benchmark images
+      - name: Pull all benchmark images in parallel
         run: |
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           export REGISTRY_PREFIX="ghcr.io/${OWNER_LOWER}/raddy-php"
-          for TAG in frankenphp-glibc php-rust-glibc php-rust-musl buzzs-glibc buzzs-musl raddy-buzzs-glibc; do
-            docker pull "${REGISTRY_PREFIX}:${TAG}"
-            docker tag "${REGISTRY_PREFIX}:${TAG}" "raddy-php:${TAG}"
-          done
+          TAGS="frankenphp-glibc php-rust-glibc php-rust-musl buzzs-glibc buzzs-musl raddy-buzzs-glibc raddy-buzzs-musl raddy-php-rust-glibc raddy-php-rust-musl"
+          printf '%s\n' $TAGS | xargs -P 4 -I {} sh -c '
+            docker pull "${REGISTRY_PREFIX}:{}" && docker tag "${REGISTRY_PREFIX}:{}" "raddy-php:{}"
+          '
+          docker pull mysql:8.0 &
+          docker pull ghcr.io/hatoo/oha:latest &
+          wait
 
       - name: Install Python plotting dependencies
-        run: python3 -m pip install --quiet matplotlib numpy
+        run: python3 -m pip install --no-cache-dir --quiet matplotlib numpy
 
-      - name: Run 5-pattern benchmark and generate report
+      - name: Run 9-pattern benchmark and generate report
         run: |
           chmod +x run_bench_and_report.sh summarize_bench.py plot_bench_charts.py
           ./run_bench_and_report.sh
@@ -47,7 +54,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add results/report.md results/benchmark_charts.png || true
-          git diff --staged --quiet || git commit -m "docs(bench): update 5-pattern benchmark results"
+          git diff --staged --quiet || git commit -m "docs(bench): update 9-pattern benchmark results"
           git push
 
       - name: Upload benchmark artifacts

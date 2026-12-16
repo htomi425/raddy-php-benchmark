@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
-use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use http::{HeaderName, HeaderValue, StatusCode};
 use php_cli_server::parser::Method as PhpMethod;
 use php_cli_server::request::Request as PhpRequest;
 use php_server::cgi::{self, ConnVars, RequestFacts};
@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tokio::sync::mpsc;
+
+php_memlimit::install_global_allocator!();
 
 #[derive(Debug, Deserialize)]
 struct PhpEmbedConfig {
@@ -78,6 +80,7 @@ inventory::submit! {
     }
 }
 
+#[inline]
 fn map_method(m: &http::Method) -> PhpMethod {
     match *m {
         http::Method::GET => PhpMethod::Get,
@@ -102,7 +105,7 @@ impl Handler for PhpEmbedHandler {
                 filename,
                 name,
                 path_info,
-            } => (filename.clone(), name.clone(), path_info.clone()),
+            } => (filename, name, path_info),
             Target::Static(_) => {
                 return Ok(());
             }
@@ -116,16 +119,17 @@ impl Handler for PhpEmbedHandler {
             }
         };
 
-        let mut lc_headers: Vec<(String, Vec<u8>)> = Vec::with_capacity(ctx.headers.len());
-        let mut php_headers: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(ctx.headers.len());
-        let mut orig_headers: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(ctx.headers.len());
+        let header_len = ctx.headers.len();
+        let mut lc_headers: Vec<(String, Vec<u8>)> = Vec::with_capacity(header_len);
+        let mut php_headers: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(header_len);
+        let mut orig_headers: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(header_len);
 
         for (k, v) in &ctx.headers {
-            let name = k.as_str().to_ascii_lowercase();
-            let val = v.as_bytes().to_vec();
-            lc_headers.push((name.clone(), val.clone()));
-            php_headers.push((name.into_bytes(), val.clone()));
-            orig_headers.push((k.as_str().as_bytes().to_vec(), val));
+            let name_str = k.as_str();
+            let val = v.as_bytes();
+            lc_headers.push((name_str.to_owned(), val.to_vec()));
+            php_headers.push((name_str.as_bytes().to_vec(), val.to_vec()));
+            orig_headers.push((name_str.as_bytes().to_vec(), val.to_vec()));
         }
 
         let query = ctx.uri.query().unwrap_or("");
@@ -165,11 +169,11 @@ impl Handler for PhpEmbedHandler {
             file_size: 0,
         };
 
-        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(64);
+        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(8);
         let job = Job {
             request: php_req,
             vars,
-            php_self: cgi::php_self(&script_name, path_info.as_deref()).into_bytes(),
+            php_self: cgi::php_self(script_name, path_info.as_deref()).into_bytes(),
             out: out_tx,
             is_static: false,
             declined: Arc::new(AtomicBool::new(false)),
@@ -184,33 +188,40 @@ impl Handler for PhpEmbedHandler {
             return Ok(());
         }
 
-        let mut buf = BytesMut::new();
-        while let Some(chunk) = out_rx.recv().await {
-            buf.extend_from_slice(&chunk);
-        }
+        let first = match out_rx.recv().await {
+            Some(b) => b,
+            None => {
+                ctx.set_response(StatusCode::OK, Bytes::new());
+                return Ok(());
+            }
+        };
+        let buf: Bytes = if let Some(second) = out_rx.recv().await {
+            let mut combined = BytesMut::with_capacity(first.len() + second.len() + 4096);
+            combined.extend_from_slice(&first);
+            combined.extend_from_slice(&second);
+            while let Some(chunk) = out_rx.recv().await {
+                combined.extend_from_slice(&chunk);
+            }
+            combined.freeze()
+        } else {
+            first
+        };
 
         if let Some(body_offset) = cgi::head_end(&buf) {
             let head = cgi::parse_head(&buf[..body_offset]);
-            let status = StatusCode::from_u16(head.status).unwrap_or(StatusCode::OK);
-            let mut resp_headers = HeaderMap::new();
+            ctx.status = Some(StatusCode::from_u16(head.status).unwrap_or(StatusCode::OK));
             for (k, v) in cgi::without_hop_by_hop(head.headers) {
                 if let (Ok(name), Ok(val)) = (
                     HeaderName::try_from(k.as_str()),
                     HeaderValue::from_bytes(&v),
                 ) {
-                    resp_headers.append(name, val);
+                    ctx.response_headers.append(name, val);
                 }
             }
-            ctx.status = Some(status);
-            for (k, v) in resp_headers {
-                if let Some(name) = k {
-                    ctx.response_headers.insert(name, v);
-                }
-            }
-            ctx.response_body = Some(buf.split_off(body_offset).freeze());
+            ctx.response_body = Some(buf.slice(body_offset..));
             ctx.response_written = true;
         } else {
-            ctx.set_response(StatusCode::OK, buf.freeze());
+            ctx.set_response(StatusCode::OK, buf);
         }
 
         Ok(())

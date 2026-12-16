@@ -5,6 +5,7 @@ COPY entrypoint.rs /tmp/entrypoint.rs
 RUN RUSTFLAGS="-C target-feature=+crt-static" rustc -O /tmp/entrypoint.rs -o /usr/local/bin/entrypoint \
     && strip /usr/local/bin/entrypoint
 
+# 1. Raddy + buzzs (glibc -> distroless/cc-debian12)
 FROM rust:bookworm AS builder-raddy-buzzs-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git pkg-config build-essential libonig-dev cmake \
@@ -33,6 +34,122 @@ FROM gcr.io/distroless/cc-debian12 AS raddy-buzzs-glibc
 ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
 COPY --from=builder-raddy-buzzs-glibc /runtime-libs/ /
 COPY --from=builder-raddy-buzzs-glibc /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
+COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
+COPY raddy_embed.json /etc/caddy/raddy.json
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/raddy.json"]
+
+# 2. Raddy + buzzs (musl static -> distroless/static-debian12)
+FROM rust:alpine AS builder-raddy-buzzs-musl
+RUN apk add --no-cache git musl-dev gcc g++ make curl binutils cmake \
+    zlib-dev zlib-static openssl-dev openssl-libs-static pcre2-dev \
+    && (apk add --no-cache pcre2-static || true)
+RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
+    && curl -fsSL -o onig.tar.gz "https://github.com/kkos/oniguruma/releases/download/v6.9.10/onig-6.9.10.tar.gz" \
+    && tar -xzf onig.tar.gz \
+    && cd onig-6.9.10 \
+    && ./configure --prefix=/opt/onig --disable-shared --enable-static --with-pic \
+    && make -j"$(nproc)" && make install \
+    && rm -rf /tmp/onig-src
+RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
+    && git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
+    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
+    && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
+    && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs \
+    && sed -i 's/libc::SIOCGIFNAME/libc::SIOCGIFNAME as _/g; s/libc::SIOCGIFADDR/libc::SIOCGIFADDR as _/g; s/msg\.msg_iovlen = iovecs\.len();/msg.msg_iovlen = iovecs.len() as _;/g; s/msg\.msg_controllen = ctl\.len();/msg.msg_controllen = ctl.len() as _;/g; s/msg\.msg_controllen = control_len;/msg.msg_controllen = control_len as _;/g; s/msg\.msg_controllen\.min/(msg.msg_controllen as usize).min/g' /src/buzzs/crates/php-sockets/src/sys.rs \
+    && sed -i 's/libc::semid_ds/[u64; 16]/g' /src/buzzs/crates/php-sysv/src/sys.rs \
+    && sed -i 's/bufs\.len()\.min(64);/bufs.len().min(64) as _;/g' /src/buzzs/crates/servers/single-process/src/sendfile.rs \
+    && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/buzzs/crates/php-cli/Cargo.toml \
+    && printf 'pub mod extensions;\n' > /src/buzzs/crates/php-cli/src/lib.rs
+
+COPY raddy-php-embed /src/raddy-php-embed
+RUN cp /src/buzzs/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml
+WORKDIR /src/raddy-php-embed
+RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
+    && ONIG_LIB_DIR=/opt/onig/lib \
+       OPENSSL_STATIC=1 \
+       OPENSSL_LIB_DIR=/usr/lib \
+       OPENSSL_INCLUDE_DIR=/usr/include \
+       CARGO_PROFILE_RELEASE_LTO=fat \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+       RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=x86-64-v3" \
+       cargo build --release --target "$TARGET" \
+    && strip "target/$TARGET/release/raddy-php-embed" \
+    && cp "target/$TARGET/release/raddy-php-embed" /usr/local/bin/raddy-php-embed \
+    && rm -rf target /src /opt/onig
+
+FROM gcr.io/distroless/static-debian12 AS raddy-buzzs-musl
+COPY --from=builder-raddy-buzzs-musl /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
+COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
+COPY raddy_embed.json /etc/caddy/raddy.json
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/raddy.json"]
+
+# 3. Raddy + php-rust (glibc -> distroless/cc-debian12)
+FROM rust:bookworm AS builder-raddy-php-rust-glibc
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git pkg-config build-essential clang libclang-dev libgd-dev libtidy-dev libgd3 libtidy5deb1 libxslt1.1 libxml2 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
+    && git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
+    && printf '\n[lib]\nname = "php_rust_server"\npath = "src/lib.rs"\n' >> /src/php-rust/php-rust/crates/php-server/Cargo.toml \
+    && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
+
+COPY raddy-php-rust-embed /src/raddy-php-rust-embed
+WORKDIR /src/raddy-php-rust-embed
+RUN CARGO_PROFILE_RELEASE_LTO=fat \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+    RUSTFLAGS="-C target-cpu=x86-64-v3" \
+    cargo build --release \
+    && strip target/release/raddy-php-rust-embed \
+    && cp target/release/raddy-php-rust-embed /usr/local/bin/raddy-php-embed \
+    && mkdir -p /runtime-libs \
+    && ldd /usr/local/bin/raddy-php-embed | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/ \
+    && rm -rf target /src
+
+FROM gcr.io/distroless/cc-debian12 AS raddy-php-rust-glibc
+ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
+COPY --from=builder-raddy-php-rust-glibc /runtime-libs/ /
+COPY --from=builder-raddy-php-rust-glibc /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
+COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
+COPY raddy_embed.json /etc/caddy/raddy.json
+EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/raddy.json"]
+
+# 4. Raddy + php-rust (musl -> distroless/static-debian12)
+FROM rust:alpine AS builder-raddy-php-rust-musl
+RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev libxslt-dev libxml2-dev zlib-dev
+
+RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
+    && git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
+    && sed -i '/libxml_xpath_new_names/d; s/fn valuePop(ctxt: \*mut c_void) -> \*mut c_void;//; s/fn valuePush(ctxt: \*mut c_void, value: \*mut c_void) -> c_int;//' /src/php-rust/php-rust/crates/php-types/src/xsltio.rs \
+    && printf '\nunsafe fn valuePop(_ctxt: *mut c_void) -> *mut c_void { std::ptr::null_mut() }\nunsafe fn valuePush(_ctxt: *mut c_void, _value: *mut c_void) -> c_int { 0 }\n' >> /src/php-rust/php-rust/crates/php-types/src/xsltio.rs \
+    && printf '\n[lib]\nname = "php_rust_server"\npath = "src/lib.rs"\n' >> /src/php-rust/php-rust/crates/php-server/Cargo.toml \
+    && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
+
+COPY raddy-php-rust-embed /src/raddy-php-rust-embed
+WORKDIR /src/raddy-php-rust-embed
+RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
+    && export LIBCLANG_PATH \
+    && CARGO_PROFILE_RELEASE_LTO=fat \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+       RUSTFLAGS="-C target-feature=-crt-static -C target-cpu=x86-64-v3" \
+       cargo build --release \
+    && strip target/release/raddy-php-rust-embed \
+    && cp target/release/raddy-php-rust-embed /usr/local/bin/raddy-php-embed \
+    && mkdir -p /runtime-libs/lib \
+    && cp -L /lib/ld-musl-*.so.1 /runtime-libs/lib/ \
+    && for p in $(ldd /usr/local/bin/raddy-php-embed | awk '/=> \// {print $3}'); do \
+         mkdir -p "/runtime-libs$(dirname "$p")" && cp -L "$p" "/runtime-libs$p"; \
+       done \
+    && rm -rf target /src
+
+FROM gcr.io/distroless/static-debian12 AS raddy-php-rust-musl
+ENV LD_LIBRARY_PATH=/usr/lib:/lib
+COPY --from=builder-raddy-php-rust-musl /runtime-libs/ /
+COPY --from=builder-raddy-php-rust-musl /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
 COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY raddy_embed.json /etc/caddy/raddy.json
 EXPOSE 80

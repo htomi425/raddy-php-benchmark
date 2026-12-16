@@ -11,6 +11,9 @@ ALL_TAGS=(
   "buzzs-glibc"
   "buzzs-musl"
   "raddy-buzzs-glibc"
+  "raddy-buzzs-musl"
+  "raddy-php-rust-glibc"
+  "raddy-php-rust-musl"
 )
 
 if [ -n "${TARGET_TAGS:-}" ]; then

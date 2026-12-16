@@ -3,7 +3,15 @@ name: Build and Push Benchmark Images
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'results/**'
+      - 'README.md'
+      - 'handoffs/**'
   workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   IMAGE_NAME: raddy-php
@@ -34,6 +42,15 @@ jobs:
           - tag: raddy-buzzs-glibc
             dockerfile: Dockerfile.raddy-embed
             target: raddy-buzzs-glibc
+          - tag: raddy-buzzs-musl
+            dockerfile: Dockerfile.raddy-embed
+            target: raddy-buzzs-musl
+          - tag: raddy-php-rust-glibc
+            dockerfile: Dockerfile.raddy-embed
+            target: raddy-php-rust-glibc
+          - tag: raddy-php-rust-musl
+            dockerfile: Dockerfile.raddy-embed
+            target: raddy-php-rust-musl
           - tag: frankenphp-glibc
             dockerfile: Dockerfile.frankenphp
             target: runtime-frankenphp

@@ -4,12 +4,15 @@ import sys
 from pathlib import Path
 
 TAGS = [
-    ("frankenphp-glibc", "FrankenPHP 公式 (Go + C / glibc)"),
-    ("php-rust-glibc",   "php-rust × glibc (distroless/cc)"),
-    ("php-rust-musl",    "php-rust × musl (distroless/static)"),
-    ("buzzs-glibc",      "buzzs × glibc (distroless/cc)"),
-    ("buzzs-musl",       "buzzs × musl (distroless/static)"),
-    ("raddy-buzzs-glibc", "Raddy + buzzs インプロセス × glibc"),
+    ("frankenphp-glibc",    "FrankenPHP 公式 (Go + C / glibc)"),
+    ("php-rust-glibc",      "php-rust × glibc (distroless/cc)"),
+    ("php-rust-musl",       "php-rust × musl (distroless/static)"),
+    ("buzzs-glibc",         "buzzs × glibc (distroless/cc)"),
+    ("buzzs-musl",          "buzzs × musl (distroless/static)"),
+    ("raddy-buzzs-glibc",   "Raddy + buzzs インプロセス × glibc"),
+    ("raddy-buzzs-musl",    "Raddy + buzzs インプロセス × musl"),
+    ("raddy-php-rust-glibc", "Raddy + php-rust インプロセス × glibc"),
+    ("raddy-php-rust-musl",  "Raddy + php-rust インプロセス × musl"),
 ]
 
 def load_oha(path: Path):

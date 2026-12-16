@@ -9,6 +9,7 @@ raddy-core = { path = "/src/raddy/crates/raddy-core" }
 php-server = { path = "/src/buzzs/crates/servers/single-process" }
 php-cli = { path = "/src/buzzs/crates/php-cli", default-features = false, features = ["zts", "fast"] }
 php-cli-server = { path = "/src/buzzs/crates/php-cli-server", features = ["zts"] }
+php-memlimit = { path = "/src/buzzs/crates/php-memlimit" }
 
 async-trait = "0.1"
 anyhow = "1"
