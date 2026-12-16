@@ -45,8 +45,15 @@ configure_cpuset
 
 read_cgroup_file() {
   local path="$1"
-  docker exec bench-app /usr/local/bin/entrypoint --cat "$path" 2>/dev/null && return 0
-  docker exec bench-app cat "$path" 2>/dev/null && return 0
+  local out
+  if out="$(docker exec bench-app /usr/local/bin/entrypoint --cat "$path" 2>/dev/null)" && [ -n "$out" ]; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  if out="$(docker exec bench-app cat "$path" 2>/dev/null)" && [ -n "$out" ]; then
+    printf '%s\n' "$out"
+    return 0
+  fi
   return 1
 }
 
