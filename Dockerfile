@@ -12,6 +12,7 @@ FROM rust:bookworm AS builder-php-rust-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential clang libclang-dev libgd-dev libtidy-dev libgd3 libtidy5deb1 libxslt1.1 libxml2 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
+COPY patches/json.rs /src/php-rust/php-rust/crates/php-builtins/src/json.rs
 WORKDIR /src/php-rust/php-rust
 RUN RUSTFLAGS="-C target-cpu=x86-64-v3" \
     cargo build --release -p php-server --no-default-features --features axum-server \
@@ -38,6 +39,7 @@ RUN apk add --no-cache git musl-dev gcc binutils clang-dev gd-dev tidyhtml-dev l
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust \
     && sed -i '/libxml_xpath_new_names/d; s/fn valuePop(ctxt: \*mut c_void) -> \*mut c_void;//; s/fn valuePush(ctxt: \*mut c_void, value: \*mut c_void) -> c_int;//' /src/php-rust/php-rust/crates/php-types/src/xsltio.rs \
     && printf '\nunsafe fn valuePop(_ctxt: *mut c_void) -> *mut c_void { std::ptr::null_mut() }\nunsafe fn valuePush(_ctxt: *mut c_void, _value: *mut c_void) -> c_int { 0 }\n' >> /src/php-rust/php-rust/crates/php-types/src/xsltio.rs
+COPY patches/json.rs /src/php-rust/php-rust/crates/php-builtins/src/json.rs
 WORKDIR /src/php-rust/php-rust
 RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
     && export LIBCLANG_PATH \

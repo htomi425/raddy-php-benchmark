@@ -123,6 +123,7 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '\n[lib]\nname = "php_rust_server"\npath = "src/lib.rs"\n' >> /src/php-rust/php-rust/crates/php-server/Cargo.toml \
     && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
 
+COPY patches/json.rs /src/php-rust/php-rust/crates/php-builtins/src/json.rs
 COPY raddy-php-rust-embed/Cargo.toml /src/raddy-php-rust-embed/Cargo.toml
 RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock \
     && mkdir -p /src/raddy-php-rust-embed/src \
@@ -165,6 +166,7 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '\n[lib]\nname = "php_rust_server"\npath = "src/lib.rs"\n' >> /src/php-rust/php-rust/crates/php-server/Cargo.toml \
     && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
 
+COPY patches/json.rs /src/php-rust/php-rust/crates/php-builtins/src/json.rs
 COPY raddy-php-rust-embed/Cargo.toml /src/raddy-php-rust-embed/Cargo.toml
 RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock \
     && mkdir -p /src/raddy-php-rust-embed/src \
