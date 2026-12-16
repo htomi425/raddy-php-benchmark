@@ -8,6 +8,21 @@ on:
       - 'README.md'
       - 'handoffs/**'
   workflow_dispatch:
+    inputs:
+      target_tags:
+        description: 'Space-separated image tags to build (empty = all 9)'
+        required: false
+        type: string
+        default: ''
+      lto:
+        description: 'CARGO_PROFILE_RELEASE_LTO for raddy-embed targets'
+        required: false
+        type: choice
+        default: 'fat'
+        options:
+          - fat
+          - thin
+          - 'off'
 
 concurrency:
   group: build-${{ github.ref }}
@@ -17,7 +32,41 @@ env:
   IMAGE_NAME: raddy-php
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - id: set-matrix
+        env:
+          TARGET_TAGS: ${{ inputs.target_tags }}
+        run: |
+          python3 - << 'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+
+          all_targets = [
+              {"tag": "php-rust-glibc", "dockerfile": "Dockerfile", "target": "php-rust-glibc"},
+              {"tag": "php-rust-musl", "dockerfile": "Dockerfile", "target": "php-rust-musl"},
+              {"tag": "buzzs-glibc", "dockerfile": "Dockerfile", "target": "buzzs-glibc"},
+              {"tag": "buzzs-musl", "dockerfile": "Dockerfile", "target": "buzzs-musl"},
+              {"tag": "raddy-buzzs-glibc", "dockerfile": "Dockerfile.raddy-embed", "target": "raddy-buzzs-glibc"},
+              {"tag": "raddy-buzzs-musl", "dockerfile": "Dockerfile.raddy-embed", "target": "raddy-buzzs-musl"},
+              {"tag": "raddy-php-rust-glibc", "dockerfile": "Dockerfile.raddy-embed", "target": "raddy-php-rust-glibc"},
+              {"tag": "raddy-php-rust-musl", "dockerfile": "Dockerfile.raddy-embed", "target": "raddy-php-rust-musl"},
+              {"tag": "frankenphp-glibc", "dockerfile": "Dockerfile.frankenphp", "target": "runtime-frankenphp"},
+          ]
+          raw = os.environ.get("TARGET_TAGS", "").strip()
+          if raw:
+              wanted = set(raw.split())
+              selected = [t for t in all_targets if t["tag"] in wanted]
+          else:
+              selected = all_targets
+          print(f"matrix={json.dumps({'include': selected})}")
+          EOF
+
   build-matrix:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.matrix != '{"include":[]}' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,35 +74,7 @@ jobs:
 
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - tag: php-rust-glibc
-            dockerfile: Dockerfile
-            target: php-rust-glibc
-          - tag: php-rust-musl
-            dockerfile: Dockerfile
-            target: php-rust-musl
-          - tag: buzzs-glibc
-            dockerfile: Dockerfile
-            target: buzzs-glibc
-          - tag: buzzs-musl
-            dockerfile: Dockerfile
-            target: buzzs-musl
-          - tag: raddy-buzzs-glibc
-            dockerfile: Dockerfile.raddy-embed
-            target: raddy-buzzs-glibc
-          - tag: raddy-buzzs-musl
-            dockerfile: Dockerfile.raddy-embed
-            target: raddy-buzzs-musl
-          - tag: raddy-php-rust-glibc
-            dockerfile: Dockerfile.raddy-embed
-            target: raddy-php-rust-glibc
-          - tag: raddy-php-rust-musl
-            dockerfile: Dockerfile.raddy-embed
-            target: raddy-php-rust-musl
-          - tag: frankenphp-glibc
-            dockerfile: Dockerfile.frankenphp
-            target: runtime-frankenphp
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
 
     steps:
       - name: Checkout repository
@@ -99,5 +120,7 @@ jobs:
           target: ${{ matrix.target }}
           push: true
           tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            CARGO_PROFILE_RELEASE_LTO=${{ inputs.lto || 'fat' }}
           cache-from: type=gha,scope=${{ matrix.tag }}
           cache-to: type=gha,mode=max,scope=${{ matrix.tag }}
