@@ -11,10 +11,11 @@ use raddy_core::error::{CoreError, Result};
 use raddy_core::handler::Handler;
 use raddy_core::module::ModuleRegistration;
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use tokio::sync::mpsc;
 
 php_memlimit::install_global_allocator!();
@@ -46,6 +47,7 @@ pub struct PhpEmbedHandler {
     front_controller: Option<String>,
     pool: Pool,
     default_local: SocketAddr,
+    route_cache: RwLock<HashMap<String, Target>>,
 }
 
 impl PhpEmbedHandler {
@@ -69,7 +71,28 @@ impl PhpEmbedHandler {
             front_controller: cfg.front_controller,
             pool,
             default_local: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 80),
+            route_cache: RwLock::new(HashMap::new()),
         }))
+    }
+
+    fn resolve_cached(&self, path: &str) -> Target {
+        if let Ok(guard) = self.route_cache.read() {
+            if let Some(target) = guard.get(path) {
+                match target {
+                    Target::Script { filename, .. } if filename.is_file() => return target.clone(),
+                    _ => {}
+                }
+            }
+        }
+        let target = route::resolve(&self.root, path, self.front_controller.as_deref());
+        if matches!(target, Target::Script { .. }) {
+            if let Ok(mut guard) = self.route_cache.write() {
+                if guard.len() < 1024 {
+                    guard.insert(path.to_owned(), target.clone());
+                }
+            }
+        }
+        target
     }
 }
 
@@ -98,7 +121,7 @@ fn map_method(m: &http::Method) -> PhpMethod {
 impl Handler for PhpEmbedHandler {
     async fn handle(&self, ctx: &mut Context) -> Result<()> {
         let path = ctx.uri.path();
-        let target = route::resolve(&self.root, path, self.front_controller.as_deref());
+        let target = self.resolve_cached(path);
 
         let (script_filename, script_name, path_info) = match &target {
             Target::Script {

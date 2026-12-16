@@ -7,10 +7,10 @@ edition = "2024"
 raddy-server = { path = "/src/raddy" }
 raddy-core = { path = "/src/raddy/crates/raddy-core" }
 php-rust-server = { package = "php-server", path = "/src/php-rust/php-rust/crates/php-server", default-features = false, features = ["axum-server"] }
+php-types = { path = "/src/php-rust/php-rust/crates/php-types" }
 
 async-trait = "0.1"
 anyhow = "1"
-axum = "0.7"
 bytes = "1"
 http = "1"
 inventory = "0.3"
