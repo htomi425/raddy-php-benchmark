@@ -121,15 +121,9 @@ impl Handler for PhpEmbedHandler {
 
         let header_len = ctx.headers.len();
         let mut lc_headers: Vec<(String, Vec<u8>)> = Vec::with_capacity(header_len);
-        let mut php_headers: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(header_len);
-        let mut orig_headers: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(header_len);
 
         for (k, v) in &ctx.headers {
-            let name_str = k.as_str();
-            let val = v.as_bytes();
-            lc_headers.push((name_str.to_owned(), val.to_vec()));
-            php_headers.push((name_str.as_bytes().to_vec(), val.to_vec()));
-            orig_headers.push((name_str.as_bytes().to_vec(), val.to_vec()));
+            lc_headers.push((k.as_str().to_owned(), v.as_bytes().to_vec()));
         }
 
         let query = ctx.uri.query().unwrap_or("");
@@ -153,6 +147,11 @@ impl Handler for PhpEmbedHandler {
             document_root: &self.root,
         };
         let vars = cgi::variables(&facts, &target);
+        let php_headers: Vec<(Vec<u8>, Vec<u8>)> = lc_headers
+            .into_iter()
+            .map(|(k, v)| (k.into_bytes(), v))
+            .collect();
+        let orig_headers = php_headers.clone();
 
         let php_req = PhpRequest {
             method: map_method(&ctx.method),

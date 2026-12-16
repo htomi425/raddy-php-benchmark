@@ -13,7 +13,7 @@
                 {
                   "handler": "php_embed",
                   "root": "/var/www/html",
-                  "threads": 8,
+                  "threads": 4,
                   "queue": 512
                 }
               ]
