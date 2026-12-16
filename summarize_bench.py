@@ -5,10 +5,10 @@ from pathlib import Path
 
 TAGS = [
     ("frankenphp-glibc", "FrankenPHP 公式 (Go + C / glibc)"),
-    ("php-rust-glibc",   "php-rust × glibc (debian-slim)"),
-    ("php-rust-musl",    "php-rust × musl (busybox-static)"),
-    ("buzzs-glibc",      "buzzs × glibc (debian-slim)"),
-    ("buzzs-musl",       "buzzs × musl (busybox-static)"),
+    ("php-rust-glibc",   "php-rust × glibc (distroless/cc)"),
+    ("php-rust-musl",    "php-rust × musl (distroless/static)"),
+    ("buzzs-glibc",      "buzzs × glibc (distroless/cc)"),
+    ("buzzs-musl",       "buzzs × musl (distroless/static)"),
 ]
 
 def load_oha(path: Path):
