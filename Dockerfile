@@ -45,6 +45,7 @@ RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)")
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs/lib \
     && cp -L /lib/ld-musl-*.so.1 /runtime-libs/lib/ \
+    && mkdir -p /runtime-libs/lib \
     && for p in $(ldd /usr/local/bin/php-server | awk '/=> \// {print $3}'); do \
          mkdir -p "/runtime-libs$(dirname "$p")" && cp -L "$p" "/runtime-libs$p"; \
        done
@@ -72,12 +73,11 @@ RUN CARGO_PROFILE_RELEASE_LTO=fat \
     RUSTFLAGS="-C target-cpu=x86-64-v3" \
     cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
     && strip target/release/php-server \
-    && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
     && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/
 
-FROM gcr.io/distroless/cc-debian12 AS php-rust-glibc--buzzs
+FROM gcr.io/distroless/cc-debian12 AS buzzs-glibc
 ENV PHP_ENGINE=buzzs
 ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
 COPY --from=builder-buzzs-glibc /runtime-libs/ /
