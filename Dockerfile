@@ -2,6 +2,7 @@
 FROM ghcr.io/fokx/raddy:latest AS raddy-bin
 
 FROM rust:alpine AS builder-entrypoint
+RUN apk add --no-cache musl-dev
 COPY entrypoint.rs /tmp/entrypoint.rs
 RUN RUSTFLAGS="-C target-feature=+crt-static" rustc -O /tmp/entrypoint.rs -o /usr/local/bin/entrypoint \
     && strip /usr/local/bin/entrypoint
@@ -17,7 +18,8 @@ RUN RUSTFLAGS="-C target-cpu=x86-64-v3" \
     && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
-    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/
+    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/ \
+    && rm -rf target /src
 
 FROM gcr.io/distroless/cc-debian12 AS php-rust-glibc
 ENV PHP_ENGINE=php-rust
@@ -45,10 +47,10 @@ RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)")
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs/lib \
     && cp -L /lib/ld-musl-*.so.1 /runtime-libs/lib/ \
-    && mkdir -p /runtime-libs/lib \
     && for p in $(ldd /usr/local/bin/php-server | awk '/=> \// {print $3}'); do \
          mkdir -p "/runtime-libs$(dirname "$p")" && cp -L "$p" "/runtime-libs$p"; \
-       done
+       done \
+    && rm -rf target /src
 
 FROM gcr.io/distroless/static-debian12 AS php-rust-musl
 ENV PHP_ENGINE=php-rust
@@ -75,7 +77,8 @@ RUN CARGO_PROFILE_RELEASE_LTO=fat \
     && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
-    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/
+    && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/ \
+    && rm -rf target /src
 
 FROM gcr.io/distroless/cc-debian12 AS buzzs-glibc
 ENV PHP_ENGINE=buzzs
@@ -119,7 +122,8 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
        RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=x86-64-v3" \
        cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-default-features --features fast \
     && strip "target/$TARGET/release/php-server" \
-    && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
+    && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server \
+    && rm -rf target /src /opt/onig
 
 FROM gcr.io/distroless/static-debian12 AS buzzs-musl
 ENV PHP_ENGINE=buzzs
