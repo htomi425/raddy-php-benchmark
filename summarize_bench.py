@@ -82,13 +82,14 @@ def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
 
 def render_resource_table(results_dir: Path) -> str:
     lines = [
-        "## 3. リソース効率比較（cgroup v2 計測）",
+        "## 7. リソース効率・起動速度比較（cgroup v2 計測）",
         "",
-        "| 構成パターン | イメージサイズ | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: |",
+        "| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for tag, label in TAGS:
         img_mb = read_int(results_dir / f"{tag}_image_size.txt") / (1024 * 1024)
+        startup_ms = read_int(results_dir / f"{tag}_startup_ms.txt")
         idle_mb = read_int(results_dir / f"{tag}_mem_idle_bytes.txt") / (1024 * 1024)
         peak_mb = read_int(results_dir / f"{tag}_mem_peak_bytes.txt") / (1024 * 1024)
         c_start = parse_cpu_stat(results_dir / f"{tag}_cpu_stat_start.txt")
@@ -96,15 +97,19 @@ def render_resource_table(results_dir: Path) -> str:
         cpu_sec = max(0, c_end.get("usage_usec", 0) - c_start.get("usage_usec", 0)) / 1_000_000
         throt_ms = max(0, c_end.get("throttled_usec", 0) - c_start.get("throttled_usec", 0)) / 1_000
         lines.append(
-            f"| {label} | {img_mb:.1f} MiB | {idle_mb:.1f} MiB | {peak_mb:.1f} MiB | {cpu_sec:.2f} s | {throt_ms:.1f} ms |"
+            f"| {label} | {img_mb:.1f} MiB | {startup_ms:,} ms | {idle_mb:.1f} MiB | {peak_mb:.1f} MiB | {cpu_sec:.2f} s | {throt_ms:.1f} ms |"
         )
     lines.append("")
     return "\n".join(lines)
 
 def main():
     results_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "./results")
-    print(render_oha_table("1. CPU & JSON 処理性能 (`/index.php`)", results_dir, "cpu"))
-    print(render_oha_table("2. MySQL I/O 並行処理性能 (`/db.php`)", results_dir, "db"))
+    print(render_oha_table("1. CPU & JSON 処理性能 (`/index.php`, c=100)", results_dir, "cpu"))
+    print(render_oha_table("2. MySQL I/O 並行処理性能 (`/db.php`, c=100)", results_dir, "db"))
+    print(render_oha_table("3. POST JSON リクエスト処理 (`/post.php`, c=100)", results_dir, "post"))
+    print(render_oha_table("4. 大容量 JSON レスポンス (`/large.php`, c=100)", results_dir, "large"))
+    print(render_oha_table("5. MySQL 読み書き混合・複数行 (`/db_rw.php`, c=100)", results_dir, "db_rw"))
+    print(render_oha_table("6. 高並列スパイク負荷 (`/index.php`, c=300)", results_dir, "spike"))
     print(render_resource_table(results_dir))
 
 if __name__ == "__main__":

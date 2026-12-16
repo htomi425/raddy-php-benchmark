@@ -98,21 +98,26 @@ for TAG in "${TAGS[@]}"; do
   else
     export CADDYFILE="./Caddyfile"
   fi
+
+  startup_start_ns=$(date +%s%N)
   docker compose up -d --force-recreate app
 
   ready=0
-  for _ in $(seq 1 20); do
+  startup_end_ns="${startup_start_ns}"
+  for _ in $(seq 1 400); do
     if curl -fsS http://localhost:8080/index.php > /dev/null 2>&1; then
+      startup_end_ns=$(date +%s%N)
       ready=1
       break
     fi
-    sleep 1
+    sleep 0.05
   done
   if [ "$ready" -ne 1 ]; then
     echo "ERROR: ${TAG} failed healthcheck on http://localhost:8080/index.php"
     docker logs bench-app || true
     exit 1
   fi
+  echo "$(( (startup_end_ns - startup_start_ns) / 1000000 ))" > "${RESULTS_DIR}/${TAG}_startup_ms.txt"
 
   docker inspect bench-app bench-mysql --format '{{.Name}}: {{.HostConfig.CpusetCpus}}' > "${RESULTS_DIR}/${TAG}_cpuset.txt"
   (read_cgroup_file /sys/fs/cgroup/memory.current || read_cgroup_file /sys/fs/cgroup/memory/memory.usage_in_bytes || echo "0") > "${RESULTS_DIR}/${TAG}_mem_idle_bytes.txt"
@@ -124,6 +129,16 @@ for TAG in "${TAGS[@]}"; do
   docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json" || true
 
   docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json" || true
+
+  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 \
+    -m POST -H "Content-Type: application/json" -d '{"user":"bench","items":[1,2,3,4,5],"note":"benchmark-payload"}' \
+    http://app/post.php > "${RESULTS_DIR}/${TAG}_post.json" || true
+
+  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/large.php     > "${RESULTS_DIR}/${TAG}_large.json" || true
+
+  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/db_rw.php     > "${RESULTS_DIR}/${TAG}_db_rw.json" || true
+
+  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 300 http://app/index.php     > "${RESULTS_DIR}/${TAG}_spike.json" || true
 
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_end_usec.txt"
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_end.txt"
