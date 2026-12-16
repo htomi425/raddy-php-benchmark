@@ -15,14 +15,16 @@ fn main() {
 
     let engine = env::var("PHP_ENGINE").unwrap_or_else(|_| "php-rust".to_string());
     let workers = env::var("PHP_WORKERS").unwrap_or_else(|_| "4".to_string());
+    let direct_mode = env::var("DIRECT_MODE").map(|v| v == "1" || v == "true").unwrap_or(false);
 
     let mut php_cmd = Command::new("/usr/local/bin/php-server");
     if engine == "buzzs" {
         let queue = env::var("BUZZS_QUEUE").unwrap_or_else(|_| "512".to_string());
         let net_threads = env::var("BUZZS_NET_THREADS").unwrap_or_else(|_| "2".to_string());
+        let listen_addr = if direct_mode { "0.0.0.0:80" } else { "127.0.0.1:9000" };
         php_cmd.args([
             "-l",
-            "127.0.0.1:9000",
+            listen_addr,
             "-t",
             "/var/www/html",
             "--php-threads",
@@ -33,17 +35,25 @@ fn main() {
             &net_threads,
         ]);
     } else {
+        let host = if direct_mode { "0.0.0.0" } else { "127.0.0.1" };
+        let port = if direct_mode { "80" } else { "9000" };
         php_cmd.args([
             "--host",
-            "127.0.0.1",
+            host,
             "--port",
-            "9000",
+            port,
             "--docroot",
             "/var/www/html",
             "--axum",
             "--workers",
             &workers,
         ]);
+    }
+
+    if direct_mode {
+        let err = php_cmd.exec();
+        eprintln!("failed to exec php-server: {}", err);
+        process::exit(1);
     }
 
     let _child = php_cmd.spawn().expect("failed to start php-server");
