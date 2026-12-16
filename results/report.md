@@ -2,29 +2,29 @@
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 13,861.1 | 7.21 | 6.64 | 10.37 | 12.07 | 0 / 415,782 |
-| php-rust × glibc (debian-slim) | 3,915.8 | 25.54 | 25.34 | 33.86 | 38.44 | 117,386 / 0 |
-| php-rust × musl (busybox-static) | 3,756.9 | 26.62 | 26.43 | 35.17 | 39.83 | 112,617 / 0 |
-| buzzs × glibc (debian-slim) | **6,050.7** | 16.53 | 15.37 | 28.75 | 37.09 | 79,777 / 101,656 |
-| buzzs × musl (busybox-static) | 5,863.5 | 17.06 | 15.76 | 30.23 | 39.03 | 78,058 / 97,765 |
+| FrankenPHP 公式 (Go + C / glibc) | **10,040.9** | 9.96 | 9.75 | 17.89 | 21.72 | 301,148 / 0 |
+| php-rust × glibc (distroless/cc) | 3,859.6 | 25.92 | 25.57 | 34.14 | 38.45 | 115,695 / 0 |
+| php-rust × musl (distroless/static) | 3,695.5 | 27.07 | 26.97 | 35.48 | 39.62 | 110,772 / 0 |
+| buzzs × glibc (distroless/cc) | 6,636.2 | 15.07 | 14.52 | 22.79 | 28.39 | 81,727 / 117,272 |
+| buzzs × musl (distroless/static) | 6,536.9 | 15.30 | 14.63 | 23.52 | 29.85 | 78,610 / 117,408 |
 
 ## 2. MySQL I/O 並行処理性能 (`/db.php`)
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 13,995.7 | 7.14 | 6.64 | 9.94 | 11.70 | 0 / 419,815 |
-| php-rust × glibc (debian-slim) | 941.8 | 106.24 | 70.40 | 163.39 | 169.47 | 28,156 / 0 |
-| php-rust × musl (busybox-static) | 945.4 | 105.86 | 73.09 | 157.81 | 164.05 | 28,265 / 0 |
-| buzzs × glibc (debian-slim) | **4,064.7** | 24.60 | 21.91 | 52.21 | 69.39 | 22,715 / 99,137 |
-| buzzs × musl (busybox-static) | 3,935.0 | 25.42 | 22.61 | 55.14 | 75.59 | 21,495 / 96,467 |
+| FrankenPHP 公式 (Go + C / glibc) | 1,028.7 | 97.17 | 129.12 | 211.03 | 219.01 | 28,588 / 2,174 |
+| php-rust × glibc (distroless/cc) | 902.9 | 110.83 | 66.05 | 170.93 | 174.80 | 26,990 / 0 |
+| php-rust × musl (distroless/static) | 895.1 | 111.79 | 66.67 | 172.43 | 178.26 | 26,755 / 0 |
+| buzzs × glibc (distroless/cc) | **4,554.0** | 21.96 | 19.89 | 45.78 | 61.16 | 22,351 / 114,178 |
+| buzzs × musl (distroless/static) | 4,517.4 | 22.14 | 20.04 | 45.76 | 60.57 | 22,223 / 113,207 |
 
 ## 3. リソース効率比較（cgroup v2 計測）
 
 | 構成パターン | イメージサイズ | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 202.1 MiB | 0.0 MiB | 0.0 MiB | 89.06 s | 0.0 ms |
-| php-rust × glibc (debian-slim) | 54.6 MiB | 70.5 MiB | 174.5 MiB | 126.64 s | 23.3 ms |
-| php-rust × musl (busybox-static) | 28.0 MiB | 66.8 MiB | 173.8 MiB | 126.76 s | 34.4 ms |
-| buzzs × glibc (debian-slim) | 35.0 MiB | 81.1 MiB | 116.7 MiB | 129.32 s | 37.6 ms |
-| buzzs × musl (busybox-static) | 27.1 MiB | 78.8 MiB | 110.3 MiB | 129.38 s | 48.5 ms |
+| FrankenPHP 公式 (Go + C / glibc) | 202.1 MiB | 24.1 MiB | 50.9 MiB | 118.49 s | 1.7 ms |
+| php-rust × glibc (distroless/cc) | 54.6 MiB | 70.5 MiB | 169.2 MiB | 124.69 s | 13.9 ms |
+| php-rust × musl (distroless/static) | 28.0 MiB | 66.8 MiB | 175.3 MiB | 124.84 s | 16.9 ms |
+| buzzs × glibc (distroless/cc) | 35.0 MiB | 81.4 MiB | 114.8 MiB | 129.27 s | 58.7 ms |
+| buzzs × musl (distroless/static) | 27.1 MiB | 79.3 MiB | 112.5 MiB | 129.23 s | 58.7 ms |
 
