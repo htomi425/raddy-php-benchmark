@@ -87,7 +87,7 @@ fn map_method(m: &http::Method) -> PhpMethod {
         http::Method::DELETE => PhpMethod::Delete,
         http::Method::OPTIONS => PhpMethod::Options,
         http::Method::PATCH => PhpMethod::Patch,
-        _ => PhpMethod::Unknown,
+        _ => PhpMethod::Get,
     }
 }
 
