@@ -98,6 +98,7 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
 
 COPY raddy-php-rust-embed /src/raddy-php-rust-embed
+RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock
 WORKDIR /src/raddy-php-rust-embed
 RUN CARGO_PROFILE_RELEASE_LTO=fat \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
@@ -130,6 +131,7 @@ RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy \
     && printf '#[cfg(not(feature = "census-instrumentation"))]\npub mod census_alloc {\n    #[inline(always)]\n    pub fn snapshot() -> (u64, u64) { (0, 0) }\n}\npub mod axum_web;\npub mod dispatch;\npub mod worker_pool;\n' > /src/php-rust/php-rust/crates/php-server/src/lib.rs
 
 COPY raddy-php-rust-embed /src/raddy-php-rust-embed
+RUN cp /src/php-rust/php-rust/Cargo.lock /src/raddy-php-rust-embed/Cargo.lock
 WORKDIR /src/raddy-php-rust-embed
 RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
     && export LIBCLANG_PATH \
