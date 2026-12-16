@@ -9,6 +9,7 @@ TAGS = [
     ("php-rust-musl",    "php-rust × musl (distroless/static)"),
     ("buzzs-glibc",      "buzzs × glibc (distroless/cc)"),
     ("buzzs-musl",       "buzzs × musl (distroless/static)"),
+    ("raddy-buzzs-glibc", "Raddy + buzzs インプロセス × glibc"),
 ]
 
 def load_oha(path: Path):

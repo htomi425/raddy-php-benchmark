@@ -1,0 +1,20 @@
+[package]
+name = "raddy-php-embed"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+raddy-server = { path = "/src/raddy" }
+raddy-core = { path = "/src/raddy/crates/raddy-core" }
+php-server = { path = "/src/buzzs/crates/servers/single-process" }
+php-cli = { path = "/src/buzzs/crates/php-cli", default-features = false, features = ["zts", "fast"] }
+php-cli-server = { path = "/src/buzzs/crates/php-cli-server", features = ["zts"] }
+
+async-trait = "0.1"
+anyhow = "1"
+bytes = "1"
+http = "1"
+inventory = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }

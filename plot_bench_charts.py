@@ -14,6 +14,7 @@ TAGS = [
     ("php-rust-musl",    "php-rust\n(musl)"),
     ("buzzs-glibc",      "buzzs\n(glibc)"),
     ("buzzs-musl",       "buzzs\n(musl)"),
+    ("raddy-buzzs-glibc", "Raddy+buzzs\n(glibc)"),
 ]
 
 def load_oha(path: Path):

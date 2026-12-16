@@ -1,0 +1,26 @@
+{
+  "admin": {
+    "disabled": true
+  },
+  "apps": {
+    "http": {
+      "servers": {
+        "srv0": {
+          "listen": [":80"],
+          "routes": [
+            {
+              "handle": [
+                {
+                  "handler": "php_embed",
+                  "root": "/var/www/html",
+                  "threads": 8,
+                  "queue": 512
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

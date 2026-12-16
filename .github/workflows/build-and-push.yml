@@ -31,6 +31,9 @@ jobs:
           - tag: buzzs-musl
             dockerfile: Dockerfile
             target: buzzs-musl
+          - tag: raddy-buzzs-glibc
+            dockerfile: Dockerfile.raddy-embed
+            target: raddy-buzzs-glibc
           - tag: frankenphp-glibc
             dockerfile: Dockerfile.frankenphp
             target: runtime-frankenphp
