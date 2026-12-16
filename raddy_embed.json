@@ -9,6 +9,20 @@
           "listen": [":80"],
           "routes": [
             {
+              "match": [
+                {
+                  "path": ["/static/*"]
+                }
+              ],
+              "handle": [
+                {
+                  "handler": "file_server",
+                  "root": "/var/www/html"
+                }
+              ],
+              "terminal": true
+            },
+            {
               "handle": [
                 {
                   "handler": "php_embed",

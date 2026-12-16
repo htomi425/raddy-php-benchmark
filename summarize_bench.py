@@ -82,7 +82,7 @@ def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
 
 def render_resource_table(results_dir: Path) -> str:
     lines = [
-        "## 7. リソース効率・起動速度比較（cgroup v2 計測）",
+        "## 8. リソース効率・起動速度比較（cgroup v2 計測）",
         "",
         "| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |",
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -110,6 +110,7 @@ def main():
     print(render_oha_table("4. 大容量 JSON レスポンス (`/large.php`, c=100)", results_dir, "large"))
     print(render_oha_table("5. MySQL 読み書き混合・複数行 (`/db_rw.php`, c=100)", results_dir, "db_rw"))
     print(render_oha_table("6. 高並列スパイク負荷 (`/index.php`, c=300)", results_dir, "spike"))
+    print(render_oha_table("7. 静的ファイル配信性能 (`/static/app.js`, 16KB, c=100)", results_dir, "static"))
     print(render_resource_table(results_dir))
 
 if __name__ == "__main__":

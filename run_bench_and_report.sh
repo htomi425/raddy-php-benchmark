@@ -140,6 +140,8 @@ for TAG in "${TAGS[@]}"; do
 
   docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 300 http://app/index.php     > "${RESULTS_DIR}/${TAG}_spike.json" || true
 
+  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/static/app.js   > "${RESULTS_DIR}/${TAG}_static.json" || true
+
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_end_usec.txt"
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_end.txt"
   read_cgroup_mem_peak > "${RESULTS_DIR}/${TAG}_mem_peak_bytes.txt"

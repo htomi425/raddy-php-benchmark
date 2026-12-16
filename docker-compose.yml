@@ -43,6 +43,7 @@ services:
     volumes:
       - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
       - ${CADDYFILE:-./Caddyfile}:/etc/frankenphp/Caddyfile:ro
+      - ./raddy_embed.json:/etc/caddy/raddy.json:ro
       - ./public:/var/www/html:ro
     sysctls:
       net.ipv4.ip_local_port_range: "1024 65535"

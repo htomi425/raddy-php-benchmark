@@ -47,16 +47,17 @@ def main():
     labels = [lbl for _, lbl in TAGS]
     x = np.arange(len(labels))
 
-    cpu_rps, spike_rps, post_rps = [], [], []
+    cpu_rps, spike_rps, post_rps, static_rps = [], [], [], []
     db_rps, db_rw_rps, large_rps = [], [], []
-    cpu_p99, spike_p99, post_p99 = [], [], []
+    cpu_p99, spike_p99, post_p99, static_p99 = [], [], [], []
     db_p99, db_rw_p99, large_p99 = [], [], []
-    mem_peak, startup_ms = [], []
+    mem_idle, mem_peak, startup_ms, img_size = [], [], [], []
 
     for tag, _ in TAGS:
         c = load_oha(results_dir / f"{tag}_cpu.json")
         sp = load_oha(results_dir / f"{tag}_spike.json")
         po = load_oha(results_dir / f"{tag}_post.json")
+        st = load_oha(results_dir / f"{tag}_static.json")
         d = load_oha(results_dir / f"{tag}_db.json")
         drw = load_oha(results_dir / f"{tag}_db_rw.json")
         lg = load_oha(results_dir / f"{tag}_large.json")
@@ -64,6 +65,7 @@ def main():
         cpu_rps.append(get_rps(c))
         spike_rps.append(get_rps(sp))
         post_rps.append(get_rps(po))
+        static_rps.append(get_rps(st))
         db_rps.append(get_rps(d))
         db_rw_rps.append(get_rps(drw))
         large_rps.append(get_rps(lg))
@@ -71,69 +73,83 @@ def main():
         cpu_p99.append(get_p99(c))
         spike_p99.append(get_p99(sp))
         post_p99.append(get_p99(po))
+        static_p99.append(get_p99(st))
         db_p99.append(get_p99(d))
         db_rw_p99.append(get_p99(drw))
         large_p99.append(get_p99(lg))
 
+        mem_idle.append(read_int(results_dir / f"{tag}_mem_idle_bytes.txt") / (1024 * 1024))
         mem_peak.append(read_int(results_dir / f"{tag}_mem_peak_bytes.txt") / (1024 * 1024))
         startup_ms.append(read_int(results_dir / f"{tag}_startup_ms.txt"))
+        img_size.append(read_int(results_dir / f"{tag}_image_size.txt") / (1024 * 1024))
 
     fig, axes = plt.subplots(3, 2, figsize=(16, 14), dpi=200)
-    w = 0.26
+    kw = dict(linewidth=2.2, markersize=6.5)
 
     ax = axes[0, 0]
-    ax.bar(x - w, cpu_rps, w, label="/index.php (c=100)", color="#2563eb")
-    ax.bar(x, spike_rps, w, label="/index.php Spike (c=300)", color="#1d4ed8", alpha=0.65)
-    ax.bar(x + w, post_rps, w, label="/post.php (POST JSON)", color="#0ea5e9")
-    ax.set_title("HTTP/JSON Throughput (Requests/sec - Higher is Better)")
+    ax.plot(x, cpu_rps, marker="o", label="/index.php (c=100)", color="#2563eb", **kw)
+    ax.plot(x, spike_rps, marker="s", linestyle="--", label="/index.php Spike (c=300)", color="#1d4ed8", **kw)
+    ax.plot(x, post_rps, marker="^", label="/post.php (POST JSON)", color="#0ea5e9", **kw)
+    ax.plot(x, static_rps, marker="D", label="/static/app.js (16KB)", color="#14b8a6", **kw)
+    ax.set_title("HTTP / JSON / Static Throughput (Requests/sec - Higher is Better)")
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8)
     ax.legend(fontsize=8)
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    ax.grid(True, linestyle="--", alpha=0.35)
 
     ax = axes[0, 1]
-    ax.bar(x - w, db_rps, w, label="/db.php (1-row Read)", color="#10b981")
-    ax.bar(x, db_rw_rps, w, label="/db_rw.php (20-row R+W)", color="#059669")
-    ax.bar(x + w, large_rps, w, label="/large.php (Large JSON)", color="#6366f1")
+    ax.plot(x, db_rps, marker="o", label="/db.php (1-row Read)", color="#10b981", **kw)
+    ax.plot(x, db_rw_rps, marker="s", label="/db_rw.php (20-row R+W)", color="#059669", **kw)
+    ax.plot(x, large_rps, marker="^", label="/large.php (Large JSON)", color="#6366f1", **kw)
     ax.set_title("DB & Large Payload Throughput (Requests/sec - Higher is Better)")
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8)
     ax.legend(fontsize=8)
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    ax.grid(True, linestyle="--", alpha=0.35)
 
     ax = axes[1, 0]
-    ax.bar(x - w, cpu_p99, w, label="/index.php (c=100)", color="#f59e0b")
-    ax.bar(x, spike_p99, w, label="/index.php Spike (c=300)", color="#d97706")
-    ax.bar(x + w, post_p99, w, label="/post.php (POST JSON)", color="#fbbf24")
-    ax.set_title("HTTP/JSON p99 Latency (ms - Lower is Better)")
+    ax.plot(x, cpu_p99, marker="o", label="/index.php (c=100)", color="#f59e0b", **kw)
+    ax.plot(x, spike_p99, marker="s", linestyle="--", label="/index.php Spike (c=300)", color="#d97706", **kw)
+    ax.plot(x, post_p99, marker="^", label="/post.php (POST JSON)", color="#eab308", **kw)
+    ax.plot(x, static_p99, marker="D", label="/static/app.js (16KB)", color="#14b8a6", **kw)
+    ax.set_title("HTTP / JSON / Static p99 Latency (ms - Lower is Better)")
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8)
     ax.legend(fontsize=8)
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    ax.grid(True, linestyle="--", alpha=0.35)
 
     ax = axes[1, 1]
-    ax.bar(x - w, db_p99, w, label="/db.php (1-row Read)", color="#ef4444")
-    ax.bar(x, db_rw_p99, w, label="/db_rw.php (20-row R+W)", color="#b91c1c")
-    ax.bar(x + w, large_p99, w, label="/large.php (Large JSON)", color="#ec4899")
+    ax.plot(x, db_p99, marker="o", label="/db.php (1-row Read)", color="#ef4444", **kw)
+    ax.plot(x, db_rw_p99, marker="s", label="/db_rw.php (20-row R+W)", color="#b91c1c", **kw)
+    ax.plot(x, large_p99, marker="^", label="/large.php (Large JSON)", color="#ec4899", **kw)
     ax.set_title("DB & Large Payload p99 Latency (ms - Lower is Better)")
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8)
     ax.legend(fontsize=8)
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    ax.grid(True, linestyle="--", alpha=0.35)
 
     ax = axes[2, 0]
-    ax.bar(x, mem_peak, width=0.5, color="#8b5cf6")
-    ax.set_title("cgroup v2 Peak Memory (MiB - Lower is Better)")
+    ax.plot(x, mem_peak, marker="s", label="Peak Memory (MiB)", color="#8b5cf6", **kw)
+    ax.plot(x, mem_idle, marker="o", linestyle="--", label="Idle Memory (MiB)", color="#a78bfa", **kw)
+    ax.fill_between(x, mem_idle, mem_peak, color="#8b5cf6", alpha=0.12)
+    ax.set_title("cgroup v2 Memory Profile: Idle vs Peak (MiB - Lower is Better)")
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8)
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    ax.legend(fontsize=8)
+    ax.grid(True, linestyle="--", alpha=0.35)
 
     ax = axes[2, 1]
-    ax.bar(x, startup_ms, width=0.5, color="#14b8a6")
-    ax.set_title("Cold Start Time to HTTP 200 (ms - Lower is Better)")
+    l1 = ax.plot(x, startup_ms, marker="o", label="Cold Start (ms)", color="#14b8a6", **kw)
+    ax.set_ylabel("Cold Start (ms)", color="#0f766e", fontsize=9)
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8)
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax2 = ax.twinx()
+    l2 = ax2.plot(x, img_size, marker="^", linestyle="--", label="Image Size (MiB)", color="#0ea5e9", **kw)
+    ax2.set_ylabel("Image Size (MiB)", color="#0369a1", fontsize=9)
+    lines = l1 + l2
+    ax.legend(lines, [l.get_label() for l in lines], fontsize=8, loc="upper right")
+    ax.set_title("Cold Start Time (ms) & Docker Image Size (MiB - Lower is Better)")
 
     fig.suptitle("Raddy + Rust PHP (Proxy vs In-Process) vs FrankenPHP Benchmark", fontsize=14, fontweight="bold")
     fig.tight_layout(rect=[0, 0.02, 1, 0.96])
