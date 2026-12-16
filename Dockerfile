@@ -12,7 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config 
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-rust
 WORKDIR /src/php-rust/php-rust
-RUN cargo build --release -p php-server --no-default-features --features axum-server \
+RUN RUSTFLAGS="-C target-cpu=x86-64-v3" \
+    cargo build --release -p php-server --no-default-features --features axum-server \
     && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
@@ -38,7 +39,7 @@ RUN git clone --depth 1 https://github.com/francescotinti/php-rust.git /src/php-
 WORKDIR /src/php-rust/php-rust
 RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)") \
     && export LIBCLANG_PATH \
-    && RUSTFLAGS="-C target-feature=-crt-static" \
+    && RUSTFLAGS="-C target-feature=-crt-static -C target-cpu=x86-64-v3" \
        cargo build --release -p php-server --no-default-features --features axum-server \
     && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
@@ -48,7 +49,7 @@ RUN LIBCLANG_PATH=$(dirname "$(find /usr/lib -name 'libclang.so*' | head -n 1)")
          mkdir -p "/runtime-libs$(dirname "$p")" && cp -L "$p" "/runtime-libs$p"; \
        done
 
-FROM gcr.io/distroless/static-debian12 AS php-rust-musl
+FROM gcr.io/distroless/static-debian12 AS buzzs-musl
 ENV PHP_ENGINE=php-rust
 ENV LD_LIBRARY_PATH=/usr/lib:/lib
 COPY --from=builder-php-rust-musl /runtime-libs/ /
@@ -66,7 +67,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config 
 RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
 WORKDIR /src/buzzs
-RUN cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
+RUN CARGO_PROFILE_RELEASE_LTO=fat \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+    RUSTFLAGS="-C target-cpu=x86-64-v3" \
+    cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
     && strip target/release/php-server \
     && cp target/release/php-server /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
@@ -109,7 +113,9 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
        OPENSSL_STATIC=1 \
        OPENSSL_LIB_DIR=/usr/lib \
        OPENSSL_INCLUDE_DIR=/usr/include \
-       RUSTFLAGS="-C target-feature=+crt-static" \
+       CARGO_PROFILE_RELEASE_LTO=fat \
+       CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+       RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=x86-64-v3" \
        cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-default-features --features fast \
     && strip "target/$TARGET/release/php-server" \
     && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server
