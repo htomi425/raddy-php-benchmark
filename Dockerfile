@@ -76,9 +76,9 @@ WORKDIR /src/buzzs
 RUN CARGO_PROFILE_RELEASE_LTO=fat \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
     RUSTFLAGS="-C target-cpu=x86-64-v3" \
-    cargo build --release -p php-cli --bin php-server --no-default-features --features fast \
-    && strip target/release/php-server \
-    && cp target/release/php-server /usr/local/bin/php-server \
+    cargo build --release -p php-cli --bin php --no-default-features --features fast \
+    && strip target/release/php \
+    && cp target/release/php /usr/local/bin/php-server \
     && mkdir -p /runtime-libs \
     && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/ \
     && rm -rf target /src
@@ -124,9 +124,9 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
        CARGO_PROFILE_RELEASE_LTO=fat \
        CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
        RUSTFLAGS="-C target-feature=+crt-static -C target-cpu=x86-64-v3" \
-       cargo build --release --target "$TARGET" -p php-cli --bin php-server --no-default-features --features fast \
-    && strip "target/$TARGET/release/php-server" \
-    && cp "target/$TARGET/release/php-server" /usr/local/bin/php-server \
+       cargo build --release --target "$TARGET" -p php-cli --bin php --no-default-features --features fast \
+    && strip "target/$TARGET/release/php" \
+    && cp "target/$TARGET/release/php" /usr/local/bin/php-server \
     && rm -rf target /src /opt/onig
 
 FROM gcr.io/distroless/static-debian12 AS buzzs-musl
