@@ -474,7 +474,7 @@ impl Handler for PhpEmbedHandler {
         let first = match out_rx.recv().await {
             Some(b) => b,
             None => {
-                ctx.set_response(StatusCode::OK, Bytes::new());
+                ctx.set_response(StatusCode::BAD_GATEWAY, Bytes::new());
                 return Ok(());
             }
         };
