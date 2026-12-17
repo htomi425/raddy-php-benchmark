@@ -2,151 +2,151 @@
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 6,115.4 | 16.35 | 16.10 | 25.08 | 30.27 | 183,385 / 0 |
-| FrankenPHP 公式 Worker (Go + C / glibc) | 7,160.9 | 13.96 | 13.41 | 22.81 | 27.76 | 214,745 / 0 |
-| php-rust × glibc (distroless/cc) | 5,188.0 | 19.27 | 19.17 | 23.26 | 26.58 | 155,561 / 0 |
-| php-rust × musl (distroless/static) | 5,095.0 | 19.63 | 19.60 | 23.33 | 26.03 | 152,765 / 0 |
-| buzzs × glibc (distroless/cc) | 7,386.8 | 13.54 | 13.42 | 16.82 | 19.06 | 221,532 / 0 |
-| buzzs × musl (distroless/static) | 7,049.1 | 14.19 | 14.09 | 17.31 | 19.39 | 211,391 / 0 |
-| buzzs Worker × glibc (distroless/cc) | 12,573.9 | 7.95 | 7.69 | 11.01 | 13.77 | 377,159 / 0 |
-| buzzs Worker × musl (distroless/static) | 12,651.0 | 7.90 | 7.62 | 11.02 | 13.45 | 379,472 / 0 |
-| Raddy + buzzs インプロセス × glibc | 7,583.2 | 13.19 | 13.26 | 16.15 | 19.12 | 227,418 / 0 |
-| Raddy + buzzs インプロセス × musl | 7,085.1 | 14.11 | 14.60 | 16.92 | 20.55 | 212,468 / 0 |
-| Raddy + buzzs Worker × glibc | **14,022.8** | 7.13 | 7.05 | 9.07 | 11.26 | 420,623 / 0 |
-| Raddy + buzzs Worker × musl | 13,777.4 | 7.26 | 7.14 | 9.10 | 10.93 | 413,269 / 0 |
-| Raddy + php-rust インプロセス × glibc | 5,765.1 | 17.35 | 17.41 | 18.08 | 19.37 | 172,864 / 0 |
-| Raddy + php-rust インプロセス × musl | 5,685.0 | 17.59 | 17.64 | 18.30 | 19.70 | 170,466 / 0 |
+| FrankenPHP 公式 (Go + C / glibc) | 13,683.4 | 7.31 | 7.02 | 13.26 | 15.60 | 410,439 / 0 |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 15,037.8 | 6.65 | 6.43 | 12.04 | 14.35 | 451,085 / 0 |
+| php-rust × glibc (distroless/cc) | 11,131.4 | 8.98 | 8.86 | 11.49 | 14.80 | 333,878 / 0 |
+| php-rust × musl (distroless/static) | 10,718.5 | 9.33 | 9.19 | 11.78 | 15.15 | 321,483 / 0 |
+| buzzs × glibc (distroless/cc) | 17,723.5 | 5.64 | 5.75 | 8.21 | 9.90 | 531,655 / 0 |
+| buzzs × musl (distroless/static) | 17,058.5 | 5.86 | 5.94 | 8.29 | 9.92 | 511,711 / 0 |
+| buzzs Worker × glibc (distroless/cc) | 23,817.9 | 4.20 | 4.15 | 6.58 | 8.65 | 714,511 / 0 |
+| buzzs Worker × musl (distroless/static) | 23,753.4 | 4.21 | 4.16 | 6.59 | 8.66 | 712,562 / 0 |
+| Raddy + buzzs インプロセス × glibc | 18,208.8 | 5.49 | 5.56 | 7.82 | 9.58 | 546,214 / 0 |
+| Raddy + buzzs インプロセス × musl | 17,568.9 | 5.69 | 5.80 | 7.96 | 9.56 | 527,008 / 0 |
+| Raddy + buzzs Worker × glibc | **25,459.4** | 3.93 | 3.93 | 5.43 | 7.61 | 763,757 / 0 |
+| Raddy + buzzs Worker × musl | 25,435.0 | 3.93 | 3.93 | 5.42 | 7.65 | 763,022 / 0 |
+| Raddy + php-rust インプロセス × glibc | 13,206.1 | 7.57 | 7.58 | 9.58 | 11.89 | 396,116 / 0 |
+| Raddy + php-rust インプロセス × musl | 12,605.3 | 7.93 | 7.94 | 9.91 | 12.17 | 378,087 / 0 |
 
 ## 2. MySQL I/O 並行処理性能 (`/db.php`, c=100)
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 1,819.7 | 54.99 | 54.12 | 60.98 | 70.89 | 54,499 / 0 |
-| FrankenPHP 公式 Worker (Go + C / glibc) | 5,940.2 | 16.83 | 16.51 | 26.80 | 32.45 | 178,128 / 0 |
-| php-rust × glibc (distroless/cc) | 1,439.6 | 69.52 | 68.37 | 80.90 | 90.54 | 43,094 / 0 |
-| php-rust × musl (distroless/static) | 1,466.5 | 68.24 | 67.37 | 75.14 | 86.98 | 43,904 / 0 |
-| buzzs × glibc (distroless/cc) | 1,848.3 | 54.14 | 53.18 | 61.22 | 73.32 | 55,359 / 0 |
-| buzzs × musl (distroless/static) | 1,834.2 | 54.56 | 53.90 | 59.62 | 70.75 | 54,934 / 0 |
-| buzzs Worker × glibc (distroless/cc) | 15,585.1 | 6.41 | 6.31 | 8.13 | 9.98 | 467,515 / 0 |
-| buzzs Worker × musl (distroless/static) | 15,525.5 | 6.44 | 6.34 | 7.53 | 9.46 | 465,724 / 0 |
-| Raddy + buzzs インプロセス × glibc | 1,890.6 | 52.93 | 52.20 | 57.18 | 69.54 | 56,627 / 0 |
-| Raddy + buzzs インプロセス × musl | 1,877.2 | 53.30 | 52.56 | 59.25 | 68.48 | 56,225 / 0 |
-| Raddy + buzzs Worker × glibc | **16,521.8** | 6.05 | 5.95 | 7.08 | 9.18 | 495,605 / 0 |
-| Raddy + buzzs Worker × musl | 16,247.3 | 6.15 | 6.05 | 7.12 | 9.30 | 487,371 / 0 |
-| Raddy + php-rust インプロセス × glibc | 1,672.8 | 59.82 | 59.04 | 63.76 | 77.53 | 50,089 / 0 |
-| Raddy + php-rust インプロセス × musl | 1,656.8 | 60.40 | 59.38 | 69.11 | 78.12 | 49,612 / 0 |
+| FrankenPHP 公式 (Go + C / glibc) | 3,010.7 | 33.22 | 32.70 | 36.26 | 45.26 | 90,229 / 0 |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 14,302.9 | 6.99 | 6.78 | 12.90 | 15.40 | 429,028 / 0 |
+| php-rust × glibc (distroless/cc) | 2,474.4 | 40.43 | 40.05 | 42.87 | 52.76 | 74,140 / 0 |
+| php-rust × musl (distroless/static) | 2,431.8 | 41.14 | 40.73 | 43.79 | 53.74 | 72,860 / 0 |
+| buzzs × glibc (distroless/cc) | 3,067.6 | 32.61 | 32.19 | 35.26 | 44.65 | 91,938 / 0 |
+| buzzs × musl (distroless/static) | 3,064.2 | 32.64 | 32.22 | 35.42 | 44.44 | 91,837 / 0 |
+| buzzs Worker × glibc (distroless/cc) | 33,259.8 | 3.01 | 2.96 | 3.65 | 4.45 | 997,809 / 0 |
+| buzzs Worker × musl (distroless/static) | 33,665.4 | 2.97 | 2.93 | 3.61 | 4.47 | 1,009,973 / 0 |
+| Raddy + buzzs インプロセス × glibc | 3,100.5 | 32.26 | 31.88 | 34.80 | 43.91 | 92,926 / 0 |
+| Raddy + buzzs インプロセス × musl | 3,093.2 | 32.34 | 31.96 | 34.73 | 44.22 | 92,705 / 0 |
+| Raddy + buzzs Worker × glibc | 33,040.2 | 3.03 | 2.98 | 3.75 | 4.92 | 991,179 / 0 |
+| Raddy + buzzs Worker × musl | **33,934.3** | 2.95 | 2.89 | 3.70 | 4.93 | 1,018,046 / 0 |
+| Raddy + php-rust インプロセス × glibc | 2,617.0 | 38.23 | 37.83 | 40.68 | 50.71 | 78,416 / 0 |
+| Raddy + php-rust インプロセス × musl | 2,584.1 | 38.72 | 38.33 | 41.03 | 51.40 | 77,431 / 0 |
 
 ## 3. POST JSON リクエスト処理 (`/post.php`, c=100)
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 7,227.0 | 13.84 | 13.50 | 20.57 | 26.16 | 108,330 / 0 |
-| FrankenPHP 公式 Worker (Go + C / glibc) | 8,933.5 | 11.19 | 10.87 | 17.51 | 22.78 | 133,933 / 0 |
-| php-rust × glibc (distroless/cc) | 9,223.6 | 10.84 | 10.74 | 17.18 | 21.37 | 138,291 / 0 |
-| php-rust × musl (distroless/static) | 9,023.7 | 11.08 | 11.01 | 17.35 | 21.50 | 135,294 / 0 |
-| buzzs × glibc (distroless/cc) | 9,923.4 | 10.08 | 9.87 | 13.95 | 16.54 | 148,777 / 0 |
-| buzzs × musl (distroless/static) | 9,560.6 | 10.46 | 10.27 | 14.31 | 16.61 | 143,345 / 0 |
-| buzzs Worker × glibc (distroless/cc) | 27,754.6 | 3.60 | 3.49 | 5.76 | 7.30 | 416,306 / 0 |
-| buzzs Worker × musl (distroless/static) | 27,214.0 | 3.67 | 3.57 | 5.90 | 7.44 | 408,196 / 0 |
-| Raddy + buzzs インプロセス × glibc | 10,728.9 | 9.32 | 9.25 | 12.77 | 15.11 | 160,866 / 0 |
-| Raddy + buzzs インプロセス × musl | 10,094.4 | 9.91 | 9.77 | 13.82 | 16.31 | 151,349 / 0 |
-| Raddy + buzzs Worker × glibc | **29,168.3** | 3.43 | 3.34 | 5.31 | 6.67 | 437,499 / 0 |
-| Raddy + buzzs Worker × musl | 28,460.9 | 3.51 | 3.41 | 5.52 | 6.87 | 426,886 / 0 |
-| Raddy + php-rust インプロセス × glibc | 13,353.1 | 7.49 | 7.46 | 10.22 | 13.41 | 200,223 / 0 |
-| Raddy + php-rust インプロセス × musl | 12,980.0 | 7.70 | 7.62 | 10.89 | 13.14 | 194,641 / 0 |
+| FrankenPHP 公式 (Go + C / glibc) | 18,519.0 | 5.40 | 5.03 | 9.18 | 13.53 | 277,726 / 0 |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 20,321.8 | 4.92 | 4.53 | 8.48 | 12.52 | 304,791 / 0 |
+| php-rust × glibc (distroless/cc) | 22,938.6 | 4.36 | 4.44 | 6.97 | 9.61 | 344,032 / 0 |
+| php-rust × musl (distroless/static) | 21,662.7 | 4.61 | 4.77 | 7.16 | 9.91 | 324,908 / 0 |
+| buzzs × glibc (distroless/cc) | 29,031.1 | 3.44 | 3.42 | 5.33 | 6.38 | 435,448 / 0 |
+| buzzs × musl (distroless/static) | 26,862.2 | 3.72 | 3.75 | 5.52 | 6.72 | 402,902 / 0 |
+| buzzs Worker × glibc (distroless/cc) | 43,667.5 | 2.29 | 2.09 | 4.50 | 5.82 | 655,022 / 0 |
+| buzzs Worker × musl (distroless/static) | **44,614.7** | 2.24 | 2.05 | 4.47 | 5.79 | 669,245 / 0 |
+| Raddy + buzzs インプロセス × glibc | 29,055.9 | 3.44 | 3.39 | 5.13 | 6.11 | 435,821 / 0 |
+| Raddy + buzzs インプロセス × musl | 27,263.0 | 3.67 | 3.64 | 5.35 | 6.40 | 408,925 / 0 |
+| Raddy + buzzs Worker × glibc | 41,771.5 | 2.39 | 2.29 | 4.01 | 5.39 | 626,583 / 0 |
+| Raddy + buzzs Worker × musl | 42,535.9 | 2.35 | 2.26 | 3.89 | 5.33 | 638,069 / 0 |
+| Raddy + php-rust インプロセス × glibc | 33,540.1 | 2.98 | 3.07 | 4.48 | 5.60 | 503,107 / 0 |
+| Raddy + php-rust インプロセス × musl | 30,670.2 | 3.26 | 3.33 | 4.79 | 6.18 | 459,999 / 0 |
 
 ## 4. 大容量 JSON レスポンス (`/large.php`, c=100)
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 3,000.8 | 33.34 | 33.05 | 42.72 | 48.81 | 44,924 / 0 |
-| FrankenPHP 公式 Worker (Go + C / glibc) | **3,252.2** | 30.77 | 30.48 | 40.22 | 45.00 | 48,692 / 0 |
-| php-rust × glibc (distroless/cc) | 1,323.1 | 75.73 | 75.27 | 80.29 | 91.35 | 19,751 / 0 |
-| php-rust × musl (distroless/static) | 1,263.5 | 79.32 | 78.72 | 84.17 | 98.19 | 18,857 / 0 |
-| buzzs × glibc (distroless/cc) | 2,573.1 | 38.89 | 38.53 | 43.89 | 46.78 | 38,507 / 0 |
-| buzzs × musl (distroless/static) | 2,437.0 | 41.07 | 40.75 | 45.87 | 47.95 | 36,466 / 0 |
-| buzzs Worker × glibc (distroless/cc) | 2,742.3 | 36.50 | 36.12 | 40.25 | 44.66 | 41,043 / 0 |
-| buzzs Worker × musl (distroless/static) | 2,661.0 | 37.61 | 37.39 | 40.62 | 43.27 | 39,826 / 0 |
-| Raddy + buzzs インプロセス × glibc | 2,708.5 | 36.95 | 36.75 | 42.17 | 43.50 | 40,538 / 0 |
-| Raddy + buzzs インプロセス × musl | 2,471.7 | 40.49 | 40.39 | 46.01 | 47.84 | 36,984 / 0 |
-| Raddy + buzzs Worker × glibc | 3,121.5 | 32.05 | 31.75 | 34.20 | 36.34 | 46,731 / 0 |
-| Raddy + buzzs Worker × musl | 2,843.5 | 35.19 | 34.87 | 37.97 | 39.96 | 42,561 / 0 |
-| Raddy + php-rust インプロセス × glibc | 1,463.6 | 68.46 | 68.39 | 70.97 | 72.30 | 21,859 / 0 |
-| Raddy + php-rust インプロセス × musl | 1,365.3 | 73.39 | 73.06 | 76.19 | 82.58 | 20,384 / 0 |
+| FrankenPHP 公式 (Go + C / glibc) | **7,592.2** | 13.17 | 12.84 | 21.64 | 25.40 | 113,804 / 0 |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 7,499.9 | 13.33 | 12.98 | 21.76 | 26.30 | 112,418 / 0 |
+| php-rust × glibc (distroless/cc) | 2,836.7 | 35.28 | 34.97 | 38.67 | 42.18 | 42,459 / 0 |
+| php-rust × musl (distroless/static) | 2,623.5 | 38.15 | 37.86 | 41.52 | 45.33 | 39,261 / 0 |
+| buzzs × glibc (distroless/cc) | 6,172.9 | 16.20 | 15.92 | 19.60 | 21.81 | 92,511 / 0 |
+| buzzs × musl (distroless/static) | 6,097.6 | 16.40 | 16.13 | 19.89 | 21.97 | 91,377 / 0 |
+| buzzs Worker × glibc (distroless/cc) | 6,556.0 | 15.26 | 15.04 | 17.77 | 20.69 | 98,258 / 0 |
+| buzzs Worker × musl (distroless/static) | 6,551.5 | 15.27 | 15.05 | 17.65 | 20.61 | 98,189 / 0 |
+| Raddy + buzzs インプロセス × glibc | 6,236.0 | 16.04 | 15.74 | 19.46 | 21.73 | 93,453 / 0 |
+| Raddy + buzzs インプロセス × musl | 6,099.6 | 16.39 | 16.05 | 20.14 | 22.26 | 91,412 / 0 |
+| Raddy + buzzs Worker × glibc | 6,904.0 | 14.49 | 14.13 | 17.17 | 20.13 | 103,476 / 0 |
+| Raddy + buzzs Worker × musl | 6,928.0 | 14.44 | 14.10 | 17.15 | 20.17 | 103,840 / 0 |
+| Raddy + php-rust インプロセス × glibc | 3,030.8 | 33.02 | 32.93 | 35.56 | 39.81 | 45,370 / 0 |
+| Raddy + php-rust インプロセス × musl | 2,834.8 | 35.31 | 35.08 | 38.04 | 41.87 | 42,431 / 0 |
 
 ## 5. MySQL 読み書き混合・複数行 (`/db_rw.php`, c=100)
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 1,042.6 | 96.17 | 94.55 | 111.54 | 133.61 | 15,543 / 0 |
-| FrankenPHP 公式 Worker (Go + C / glibc) | 3,416.9 | 29.28 | 27.88 | 39.66 | 44.78 | 51,175 / 0 |
-| php-rust × glibc (distroless/cc) | 856.2 | 117.23 | 114.90 | 139.89 | 177.28 | 12,747 / 0 |
-| php-rust × musl (distroless/static) | 887.2 | 113.08 | 111.68 | 126.47 | 146.97 | 13,212 / 0 |
-| buzzs × glibc (distroless/cc) | 1,026.2 | 97.73 | 96.16 | 113.53 | 133.40 | 15,298 / 0 |
-| buzzs × musl (distroless/static) | 1,048.8 | 95.50 | 94.87 | 105.99 | 120.13 | 15,638 / 0 |
-| buzzs Worker × glibc (distroless/cc) | 3,725.4 | 26.86 | 24.84 | 37.50 | 47.79 | 0 / 55,796 |
-| buzzs Worker × musl (distroless/static) | 3,687.5 | 27.12 | 25.32 | 37.51 | 40.94 | 0 / 55,224 |
-| Raddy + buzzs インプロセス × glibc | 1,074.3 | 93.35 | 92.01 | 109.44 | 138.37 | 16,019 / 0 |
-| Raddy + buzzs インプロセス × musl | 1,084.1 | 92.48 | 91.30 | 106.20 | 125.90 | 16,166 / 0 |
-| Raddy + buzzs Worker × glibc | 3,724.7 | 26.86 | 24.98 | 37.26 | 42.48 | 55,787 / 0 |
-| Raddy + buzzs Worker × musl | **3,791.7** | 26.37 | 24.19 | 37.39 | 45.65 | 56,791 / 0 |
-| Raddy + php-rust インプロセス × glibc | 1,005.9 | 99.69 | 98.02 | 115.34 | 135.21 | 14,993 / 0 |
-| Raddy + php-rust インプロセス × musl | 985.3 | 101.80 | 100.42 | 118.45 | 132.08 | 14,683 / 0 |
+| FrankenPHP 公式 (Go + C / glibc) | 1,736.1 | 57.70 | 57.19 | 64.15 | 75.21 | 25,947 / 0 |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 6,369.4 | 15.70 | 14.43 | 23.61 | 27.51 | 95,460 / 0 |
+| php-rust × glibc (distroless/cc) | 1,495.7 | 66.99 | 66.62 | 73.29 | 85.78 | 22,341 / 0 |
+| php-rust × musl (distroless/static) | 1,463.1 | 68.49 | 67.78 | 75.34 | 90.15 | 21,851 / 0 |
+| buzzs × glibc (distroless/cc) | 1,753.7 | 57.11 | 56.66 | 63.42 | 75.47 | 26,209 / 0 |
+| buzzs × musl (distroless/static) | 1,736.7 | 57.68 | 57.18 | 63.96 | 73.33 | 25,954 / 0 |
+| buzzs Worker × glibc (distroless/cc) | 7,526.3 | 13.29 | 11.67 | 20.95 | 23.02 | 112,804 / 0 |
+| buzzs Worker × musl (distroless/static) | **7,748.8** | 12.91 | 11.39 | 20.03 | 22.21 | 116,149 / 0 |
+| Raddy + buzzs インプロセス × glibc | 1,751.9 | 57.18 | 56.56 | 63.61 | 73.75 | 26,184 / 0 |
+| Raddy + buzzs インプロセス × musl | 1,755.9 | 57.05 | 56.23 | 64.37 | 76.67 | 26,243 / 0 |
+| Raddy + buzzs Worker × glibc | 7,624.9 | 13.11 | 11.53 | 20.32 | 22.63 | 114,291 / 0 |
+| Raddy + buzzs Worker × musl | 7,576.8 | 13.20 | 11.61 | 20.51 | 22.42 | 113,574 / 0 |
+| Raddy + php-rust インプロセス × glibc | 1,533.4 | 65.33 | 64.59 | 72.90 | 87.31 | 22,907 / 0 |
+| Raddy + php-rust インプロセス × musl | 1,526.3 | 65.63 | 64.92 | 72.26 | 85.86 | 22,800 / 0 |
 
 ## 6. 高並列スパイク負荷 (`/index.php`, c=300)
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 5,908.9 | 50.80 | 50.42 | 71.17 | 82.51 | 88,376 / 0 |
-| FrankenPHP 公式 Worker (Go + C / glibc) | 7,276.9 | 41.23 | 40.88 | 58.93 | 67.38 | 108,914 / 0 |
-| php-rust × glibc (distroless/cc) | 4,967.7 | 60.45 | 60.19 | 66.30 | 72.94 | 74,255 / 0 |
-| php-rust × musl (distroless/static) | 4,762.4 | 63.06 | 63.08 | 69.67 | 80.86 | 71,170 / 0 |
-| buzzs × glibc (distroless/cc) | 7,189.2 | 41.75 | 41.72 | 46.00 | 48.96 | 107,587 / 0 |
-| buzzs × musl (distroless/static) | 6,973.0 | 43.04 | 42.86 | 47.41 | 50.13 | 104,351 / 0 |
-| buzzs Worker × glibc (distroless/cc) | 12,614.5 | 23.78 | 23.66 | 26.97 | 29.65 | 0 / 189,000 |
-| buzzs Worker × musl (distroless/static) | 12,480.3 | 24.03 | 23.95 | 27.21 | 29.85 | 0 / 187,006 |
-| Raddy + buzzs インプロセス × glibc | 7,531.9 | 39.85 | 39.44 | 45.78 | 47.89 | 112,736 / 0 |
-| Raddy + buzzs インプロセス × musl | 7,079.4 | 42.39 | 42.06 | 47.92 | 50.41 | 105,951 / 0 |
-| Raddy + buzzs Worker × glibc | **14,058.6** | 21.33 | 21.16 | 23.63 | 25.70 | 210,691 / 0 |
-| Raddy + buzzs Worker × musl | 13,861.7 | 21.64 | 21.61 | 23.57 | 25.46 | 207,719 / 0 |
-| Raddy + php-rust インプロセス × glibc | 5,745.9 | 52.26 | 52.38 | 54.56 | 56.52 | 85,927 / 0 |
-| Raddy + php-rust インプロセス × musl | 5,611.9 | 53.51 | 53.50 | 55.91 | 57.81 | 83,916 / 0 |
+| FrankenPHP 公式 (Go + C / glibc) | 13,944.8 | 21.52 | 20.88 | 33.41 | 39.68 | 208,939 / 0 |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 15,361.2 | 19.53 | 18.80 | 31.51 | 36.92 | 230,192 / 0 |
+| php-rust × glibc (distroless/cc) | 11,056.7 | 27.14 | 27.06 | 31.37 | 33.56 | 165,607 / 0 |
+| php-rust × musl (distroless/static) | 10,653.8 | 28.17 | 28.03 | 32.46 | 34.61 | 159,562 / 0 |
+| buzzs × glibc (distroless/cc) | 17,795.6 | 16.86 | 16.93 | 19.86 | 21.96 | 266,733 / 0 |
+| buzzs × musl (distroless/static) | 17,168.6 | 17.47 | 17.50 | 20.21 | 22.18 | 257,315 / 0 |
+| buzzs Worker × glibc (distroless/cc) | 23,889.9 | 12.56 | 12.48 | 15.16 | 17.69 | 358,155 / 0 |
+| buzzs Worker × musl (distroless/static) | 23,798.5 | 12.60 | 12.51 | 15.03 | 17.72 | 356,818 / 0 |
+| Raddy + buzzs インプロセス × glibc | 18,317.9 | 16.38 | 16.77 | 19.21 | 21.68 | 274,550 / 0 |
+| Raddy + buzzs インプロセス × musl | 17,437.7 | 17.21 | 17.38 | 20.23 | 22.30 | 261,326 / 0 |
+| Raddy + buzzs Worker × glibc | 25,728.8 | 11.66 | 11.58 | 14.14 | 17.11 | 385,773 / 0 |
+| Raddy + buzzs Worker × musl | **25,844.7** | 11.61 | 11.54 | 13.49 | 17.10 | 387,494 / 0 |
+| Raddy + php-rust インプロセス × glibc | 13,118.4 | 22.88 | 22.67 | 25.44 | 28.17 | 196,544 / 0 |
+| Raddy + php-rust インプロセス × musl | 12,440.6 | 24.12 | 23.97 | 26.63 | 29.45 | 186,371 / 0 |
 
 ## 7. 静的ファイル配信性能 (`/static/app.js`, 16KB, c=100)
 
 | 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 8,806.3 | 11.35 | 10.81 | 27.72 | 33.67 | 132,025 / 0 |
-| FrankenPHP 公式 Worker (Go + C / glibc) | 10,960.6 | 9.12 | 7.38 | 25.64 | 30.53 | 164,340 / 0 |
-| php-rust × glibc (distroless/cc) | 19,261.6 | 5.19 | 5.06 | 7.93 | 10.59 | 288,881 / 0 |
-| php-rust × musl (distroless/static) | 19,286.1 | 5.18 | 5.14 | 7.67 | 9.07 | 289,248 / 0 |
-| buzzs × glibc (distroless/cc) | 63,711.9 | 1.57 | 1.42 | 3.80 | 4.10 | 955,862 / 0 |
-| buzzs × musl (distroless/static) | 60,872.2 | 1.64 | 1.59 | 2.24 | 4.14 | 913,198 / 0 |
-| buzzs Worker × glibc (distroless/cc) | 64,859.7 | 1.54 | 1.50 | 1.91 | 3.88 | 973,030 / 0 |
-| buzzs Worker × musl (distroless/static) | 62,259.8 | 1.60 | 1.58 | 1.79 | 3.75 | 934,002 / 0 |
-| Raddy + buzzs インプロセス × glibc | 60,840.0 | 1.64 | 1.63 | 2.40 | 3.97 | 912,685 / 0 |
-| Raddy + buzzs インプロセス × musl | 63,214.0 | 1.58 | 1.57 | 2.29 | 3.78 | 948,289 / 0 |
-| Raddy + buzzs Worker × glibc | 62,558.4 | 1.60 | 1.58 | 2.35 | 3.99 | 938,468 / 0 |
-| Raddy + buzzs Worker × musl | 62,870.7 | 1.59 | 1.59 | 2.30 | 3.74 | 943,135 / 0 |
-| Raddy + php-rust インプロセス × glibc | **68,015.4** | 1.47 | 0.86 | 3.89 | 4.36 | 1,020,284 / 0 |
-| Raddy + php-rust インプロセス × musl | 64,180.9 | 1.56 | 1.54 | 2.26 | 3.81 | 962,838 / 0 |
+| FrankenPHP 公式 (Go + C / glibc) | 25,878.3 | 3.86 | 3.05 | 10.38 | 13.19 | 388,161 / 0 |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 31,222.6 | 3.20 | 2.39 | 9.01 | 11.34 | 468,334 / 0 |
+| php-rust × glibc (distroless/cc) | 42,656.3 | 2.34 | 2.23 | 4.17 | 5.07 | 639,880 / 0 |
+| php-rust × musl (distroless/static) | 42,833.4 | 2.33 | 2.22 | 4.09 | 5.01 | 642,559 / 0 |
+| buzzs × glibc (distroless/cc) | 96,371.5 | 1.04 | 0.57 | 3.64 | 3.67 | 1,445,734 / 0 |
+| buzzs × musl (distroless/static) | 94,587.5 | 1.06 | 0.58 | 3.63 | 3.68 | 1,418,957 / 0 |
+| buzzs Worker × glibc (distroless/cc) | 93,232.7 | 1.07 | 0.57 | 3.65 | 3.69 | 1,398,693 / 0 |
+| buzzs Worker × musl (distroless/static) | 94,264.8 | 1.06 | 0.57 | 3.65 | 3.70 | 1,414,153 / 0 |
+| Raddy + buzzs インプロセス × glibc | 100,446.2 | 0.99 | 0.54 | 3.58 | 3.61 | 1,507,114 / 0 |
+| Raddy + buzzs インプロセス × musl | 100,460.3 | 0.99 | 0.55 | 3.58 | 3.61 | 1,507,088 / 0 |
+| Raddy + buzzs Worker × glibc | **101,368.1** | 0.98 | 0.54 | 3.58 | 3.61 | 1,520,995 / 0 |
+| Raddy + buzzs Worker × musl | 100,227.0 | 1.00 | 0.55 | 3.58 | 3.61 | 1,503,943 / 0 |
+| Raddy + php-rust インプロセス × glibc | 96,628.5 | 1.03 | 0.58 | 3.62 | 3.66 | 1,449,584 / 0 |
+| Raddy + php-rust インプロセス × musl | 95,805.2 | 1.04 | 0.58 | 3.63 | 3.66 | 1,437,470 / 0 |
 
 ## 8. リソース効率・起動速度比較（cgroup v2 計測）
 
 | 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FrankenPHP 公式 (Go + C / glibc) | 202.1 MiB | 5,459 ms | 23.4 MiB | 64.8 MiB | 249.25 s | 11.0 ms |
-| FrankenPHP 公式 Worker (Go + C / glibc) | 202.1 MiB | 974 ms | 26.1 MiB | 57.2 MiB | 249.98 s | 10.8 ms |
-| php-rust × glibc (distroless/cc) | 54.6 MiB | 1,381 ms | 69.2 MiB | 251.4 MiB | 244.96 s | 32.4 ms |
-| php-rust × musl (distroless/static) | 28.0 MiB | 881 ms | 65.1 MiB | 238.3 MiB | 246.30 s | 138.1 ms |
-| buzzs × glibc (distroless/cc) | 35.1 MiB | 1,238 ms | 80.1 MiB | 116.5 MiB | 245.45 s | 78.2 ms |
-| buzzs × musl (distroless/static) | 27.4 MiB | 905 ms | 77.5 MiB | 113.8 MiB | 246.84 s | 67.2 ms |
-| buzzs Worker × glibc (distroless/cc) | 35.1 MiB | 857 ms | 88.1 MiB | 111.2 MiB | 263.67 s | 165.5 ms |
-| buzzs Worker × musl (distroless/static) | 27.4 MiB | 825 ms | 87.8 MiB | 109.6 MiB | 263.60 s | 189.4 ms |
-| Raddy + buzzs インプロセス × glibc | 32.8 MiB | 845 ms | 78.4 MiB | 116.0 MiB | 246.32 s | 159.2 ms |
-| Raddy + buzzs インプロセス × musl | 24.9 MiB | 836 ms | 78.4 MiB | 117.4 MiB | 247.29 s | 55.2 ms |
-| Raddy + buzzs Worker × glibc | 32.8 MiB | 896 ms | 86.8 MiB | 114.4 MiB | 262.97 s | 138.6 ms |
-| Raddy + buzzs Worker × musl | 24.9 MiB | 827 ms | 86.3 MiB | 112.0 MiB | 263.48 s | 70.3 ms |
-| Raddy + php-rust インプロセス × glibc | 50.5 MiB | 848 ms | 68.6 MiB | 259.6 MiB | 249.65 s | 102.1 ms |
-| Raddy + php-rust インプロセス × musl | 24.0 MiB | 845 ms | 67.7 MiB | 243.2 MiB | 249.97 s | 158.3 ms |
+| FrankenPHP 公式 (Go + C / glibc) | 202.1 MiB | 852 ms | 23.8 MiB | 65.8 MiB | 219.03 s | 3.8 ms |
+| FrankenPHP 公式 Worker (Go + C / glibc) | 202.1 MiB | 752 ms | 26.4 MiB | 59.9 MiB | 217.25 s | 4.5 ms |
+| php-rust × glibc (distroless/cc) | 54.6 MiB | 1,362 ms | 69.3 MiB | 254.4 MiB | 238.63 s | 63.4 ms |
+| php-rust × musl (distroless/static) | 28.0 MiB | 710 ms | 65.5 MiB | 243.4 MiB | 238.96 s | 82.4 ms |
+| buzzs × glibc (distroless/cc) | 35.5 MiB | 953 ms | 80.4 MiB | 119.8 MiB | 232.96 s | 12.6 ms |
+| buzzs × musl (distroless/static) | 27.7 MiB | 759 ms | 80.0 MiB | 117.2 MiB | 233.28 s | 7.1 ms |
+| buzzs Worker × glibc (distroless/cc) | 35.5 MiB | 746 ms | 88.8 MiB | 108.6 MiB | 254.56 s | 89.1 ms |
+| buzzs Worker × musl (distroless/static) | 27.7 MiB | 736 ms | 90.4 MiB | 115.0 MiB | 255.76 s | 94.0 ms |
+| Raddy + buzzs インプロセス × glibc | 32.6 MiB | 750 ms | 76.4 MiB | 120.6 MiB | 238.29 s | 43.6 ms |
+| Raddy + buzzs インプロセス × musl | 24.7 MiB | 759 ms | 78.2 MiB | 118.8 MiB | 238.47 s | 36.5 ms |
+| Raddy + buzzs Worker × glibc | 32.6 MiB | 753 ms | 81.8 MiB | 113.8 MiB | 259.05 s | 58.9 ms |
+| Raddy + buzzs Worker × musl | 24.7 MiB | 745 ms | 86.2 MiB | 117.9 MiB | 259.15 s | 68.2 ms |
+| Raddy + php-rust インプロセス × glibc | 50.5 MiB | 763 ms | 62.4 MiB | 245.0 MiB | 238.48 s | 85.8 ms |
+| Raddy + php-rust インプロセス × musl | 24.0 MiB | 769 ms | 67.9 MiB | 242.5 MiB | 238.70 s | 72.2 ms |
 
