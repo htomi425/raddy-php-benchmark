@@ -11,6 +11,11 @@ on:
         required: false
         type: string
         default: ''
+      scenarios:
+        description: 'Space-separated scenarios: cpu db post large db_rw spike static (empty = all 7)'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: benchmark-${{ github.ref }}
@@ -53,6 +58,7 @@ jobs:
       - name: Run 14-pattern benchmark and generate report
         env:
           TARGET_TAGS: ${{ inputs.target_tags }}
+          SCENARIOS: ${{ inputs.scenarios }}
         run: |
           chmod +x run_bench_and_report.sh summarize_bench.py plot_bench_charts.py
           ./run_bench_and_report.sh

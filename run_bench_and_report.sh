@@ -21,6 +21,8 @@ ALL_TAGS=(
   "raddy-php-rust-musl"
 )
 
+ALL_SCENARIOS=("cpu" "db" "post" "large" "db_rw" "spike" "static")
+
 if [ -n "${TARGET_TAGS:-}" ]; then
   read -r -a TAGS <<< "${TARGET_TAGS}"
   echo "==> 個別再計測モード: ${TAGS[*]}"
@@ -28,6 +30,22 @@ else
   TAGS=("${ALL_TAGS[@]}")
   echo "==> 全パターン計測モード: ${TAGS[*]}"
 fi
+
+if [ -n "${SCENARIOS:-}" ]; then
+  read -r -a SELECTED_SCENARIOS <<< "${SCENARIOS}"
+  echo "==> 計測シナリオ指定: ${SELECTED_SCENARIOS[*]}"
+else
+  SELECTED_SCENARIOS=("${ALL_SCENARIOS[@]}")
+fi
+
+should_run_scenario() {
+  local target="$1"
+  local s
+  for s in "${SELECTED_SCENARIOS[@]}"; do
+    [ "$s" = "$target" ] && return 0
+  done
+  return 1
+}
 
 configure_cpuset() {
   local cores
@@ -50,7 +68,88 @@ configure_cpuset() {
   echo "==> Host logical cores: ${cores} | Assigned cpuset -> APP:${CPUSET_APP}, MYSQL:${CPUSET_MYSQL}, BENCH:${CPUSET_BENCH}"
 }
 
+collect_host_info() {
+  local out_file="${RESULTS_DIR}/host_info.json"
+  python3 - "$out_file" <<'PY'
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+
+out_file = sys.argv[1]
+
+def run_cmd(cmd):
+    try:
+        return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return ""
+
+cpu_model = ""
+lscpu_out = run_cmd(["lscpu"])
+for line in lscpu_out.splitlines():
+    if line.lower().startswith("model name:"):
+        cpu_model = line.split(":", 1)[1].strip()
+        break
+if not cpu_model and os.path.exists("/proc/cpuinfo"):
+    with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            if line.lower().startswith("model name"):
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+
+mem_total_gib = 0.0
+if os.path.exists("/proc/meminfo"):
+    with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            if line.startswith("MemTotal:"):
+                parts = line.split()
+                if len(parts) >= 2 and parts[1].isdigit():
+                    mem_total_gib = round(int(parts[1]) / (1024 * 1024), 2)
+                break
+
+payload = b"raddy-php-benchmark" * 64
+t0 = time.perf_counter()
+h = hashlib.sha256()
+for _ in range(200_000):
+    h.update(payload)
+_ = h.digest()
+cpu_bench_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+info = {
+    "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "cpu_model": cpu_model or "unknown",
+    "logical_cores": os.cpu_count() or 1,
+    "arch": platform.machine(),
+    "kernel": platform.release(),
+    "mem_total_gib": mem_total_gib,
+    "cpuset_app": os.environ.get("CPUSET_APP", ""),
+    "cpuset_mysql": os.environ.get("CPUSET_MYSQL", ""),
+    "cpuset_bench": os.environ.get("CPUSET_BENCH", ""),
+    "cpu_bench_sha256_ms": cpu_bench_ms,
+    "runner_name": os.environ.get("RUNNER_NAME", ""),
+    "runner_os": os.environ.get("RUNNER_OS", ""),
+    "github_run_id": os.environ.get("GITHUB_RUN_ID", ""),
+    "github_run_number": os.environ.get("GITHUB_RUN_NUMBER", ""),
+    "github_sha": os.environ.get("GITHUB_SHA", "")[:7],
+}
+
+with open(out_file, "w", encoding="utf-8") as f:
+    json.dump(info, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+
+print(
+    f"==> Host info: {info['cpu_model']} ({info['logical_cores']} vCPU, {info['mem_total_gib']} GiB RAM, "
+    f"sha256-bench {info['cpu_bench_sha256_ms']} ms)"
+)
+PY
+}
+
 configure_cpuset
+collect_host_info
 
 read_cgroup_file() {
   local path="$1"
@@ -158,21 +257,35 @@ for TAG in "${TAGS[@]}"; do
 
   docker compose run --rm --no-deps bench --no-tui -z 5s -c 50 http://app/index.php > /dev/null || true
 
-  docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json" || true
+  if should_run_scenario "cpu"; then
+    docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json" || true
+  fi
 
-  docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json" || true
+  if should_run_scenario "db"; then
+    docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json" || true
+  fi
 
-  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 \
-    -m POST -H "Content-Type: application/json" -d '{"user":"bench","items":[1,2,3,4,5],"note":"benchmark-payload"}' \
-    http://app/post.php > "${RESULTS_DIR}/${TAG}_post.json" || true
+  if should_run_scenario "post"; then
+    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 \
+      -m POST -H "Content-Type: application/json" -d '{"user":"bench","items":[1,2,3,4,5],"note":"benchmark-payload"}' \
+      http://app/post.php > "${RESULTS_DIR}/${TAG}_post.json" || true
+  fi
 
-  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/large.php     > "${RESULTS_DIR}/${TAG}_large.json" || true
+  if should_run_scenario "large"; then
+    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/large.php     > "${RESULTS_DIR}/${TAG}_large.json" || true
+  fi
 
-  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/db_rw.php     > "${RESULTS_DIR}/${TAG}_db_rw.json" || true
+  if should_run_scenario "db_rw"; then
+    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/db_rw.php     > "${RESULTS_DIR}/${TAG}_db_rw.json" || true
+  fi
 
-  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 300 http://app/index.php     > "${RESULTS_DIR}/${TAG}_spike.json" || true
+  if should_run_scenario "spike"; then
+    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 300 http://app/index.php     > "${RESULTS_DIR}/${TAG}_spike.json" || true
+  fi
 
-  docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/static/app.js   > "${RESULTS_DIR}/${TAG}_static.json" || true
+  if should_run_scenario "static"; then
+    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/static/app.js   > "${RESULTS_DIR}/${TAG}_static.json" || true
+  fi
 
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_end_usec.txt"
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_end.txt"

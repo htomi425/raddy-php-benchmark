@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+BASELINE_TAG = "frankenphp-worker-glibc"
+
 TAGS = [
     ("frankenphp-glibc",         "FrankenPHP 公式 (Go + C / glibc)"),
     ("frankenphp-worker-glibc",  "FrankenPHP 公式 Worker (Go + C / glibc)"),
@@ -59,28 +61,68 @@ def parse_cpu_stat(path: Path) -> dict:
             out[parts[0]] = int(parts[1])
     return out
 
+def render_host_info(results_dir: Path) -> str:
+    host_path = results_dir / "host_info.json"
+    if not host_path.exists():
+        return ""
+    try:
+        info = json.loads(host_path.read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    run_label = ""
+    if info.get("github_run_number"):
+        run_label = f"#{info['github_run_number']}"
+        if info.get("github_sha"):
+            run_label += f" (`{info['github_sha']}`)"
+    lines = [
+        "## 0. 計測環境（ランナー情報）",
+        "",
+        "| 項目 | 値 |",
+        "| :--- | :--- |",
+        f"| 計測時刻 (UTC) | {info.get('timestamp_utc', '-')} |",
+        f"| CPU モデル | {info.get('cpu_model', '-')} ({info.get('arch', '-')}) |",
+        f"| 論理コア / メモリ | {info.get('logical_cores', '-')} vCPU / {info.get('mem_total_gib', '-')} GiB |",
+        f"| カーネル | {info.get('kernel', '-')} |",
+        f"| cpuset 割り当て | APP: `{info.get('cpuset_app', '-')}` / MYSQL: `{info.get('cpuset_mysql', '-')}` / BENCH: `{info.get('cpuset_bench', '-')}` |",
+        f"| 単一コア基準 (SHA-256) | {info.get('cpu_bench_sha256_ms', '-')} ms |",
+    ]
+    if run_label:
+        lines.append(f"| CI Run | {run_label} |")
+    lines.append("")
+    return "\n".join(lines)
+
 def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
     rows = []
     max_rps = -1.0
+    baseline_rps = None
     for tag, label in TAGS:
         m = load_oha(results_dir / f"{tag}_{suffix}.json")
         rows.append((tag, label, m))
         if m and m["rps"] > max_rps and m["ok_200"] > 0:
             max_rps = m["rps"]
+        if tag == BASELINE_TAG and m and m["rps"] > 0:
+            baseline_rps = m["rps"]
 
     lines = [
         f"## {title}",
         "",
-        "| 構成パターン | RPS (req/s) | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| 構成パターン | RPS (req/s) | 対 Worker 基準 | 平均 (ms) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP 200 / 非200 |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for _, label, m in rows:
+    for tag, label, m in rows:
         if not m:
-            lines.append(f"| {label} | - | - | - | - | - | - / - |")
+            lines.append(f"| {label} | - | - | - | - | - | - | - / - |")
             continue
         rps_str = f"**{m['rps']:,.1f}**" if m["rps"] == max_rps and max_rps > 0 else f"{m['rps']:,.1f}"
+        if baseline_rps:
+            ratio = m["rps"] / baseline_rps
+            ratio_str = f"{ratio:.2f}×" if ratio >= 1.0 else f"{ratio * 100:.1f}%"
+            if tag == BASELINE_TAG:
+                ratio_str = "1.00× (基準)"
+        else:
+            ratio_str = "-"
         lines.append(
-            f"| {label} | {rps_str} | {m['avg_ms']:.2f} | {m['p50_ms']:.2f} | {m['p95_ms']:.2f} | {m['p99_ms']:.2f} | {m['ok_200']:,} / {m['errors']:,} |"
+            f"| {label} | {rps_str} | {ratio_str} | {m['avg_ms']:.2f} | {m['p50_ms']:.2f} | {m['p95_ms']:.2f} | {m['p99_ms']:.2f} | {m['ok_200']:,} / {m['errors']:,} |"
         )
     lines.append("")
     return "\n".join(lines)
@@ -109,6 +151,9 @@ def render_resource_table(results_dir: Path) -> str:
 
 def main():
     results_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "./results")
+    host_section = render_host_info(results_dir)
+    if host_section:
+        print(host_section)
     print(render_oha_table("1. CPU & JSON 処理性能 (`/index.php`, c=100)", results_dir, "cpu"))
     print(render_oha_table("2. MySQL I/O 並行処理性能 (`/db.php`, c=100)", results_dir, "db"))
     print(render_oha_table("3. POST JSON リクエスト処理 (`/post.php`, c=100)", results_dir, "post"))
