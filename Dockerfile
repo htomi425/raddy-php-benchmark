@@ -71,7 +71,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config 
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/php_streams::state::clear_stat_cache();/php_streams::state::clear_stat_cache(); php_sapi::connection::request_startup();/' /src/buzzs/crates/php-cli-server/src/sapi.rs
+    && sed -i 's/php_streams::state::clear_stat_cache();/php_streams::state::clear_stat_cache(); php_sapi::connection::request_startup();/' /src/buzzs/crates/php-cli-server/src/sapi.rs \
+    && sed -i 's/const OUTPUT_RECORD: usize = 8 << 10;/const OUTPUT_RECORD: usize = 128 << 10;/' /src/buzzs/crates/servers/single-process/src/php.rs
 WORKDIR /src/buzzs
 RUN CARGO_PROFILE_RELEASE_LTO=fat \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
@@ -109,6 +110,7 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
 RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
     && sed -i 's/php_streams::state::clear_stat_cache();/php_streams::state::clear_stat_cache(); php_sapi::connection::request_startup();/' /src/buzzs/crates/php-cli-server/src/sapi.rs \
+    && sed -i 's/const OUTPUT_RECORD: usize = 8 << 10;/const OUTPUT_RECORD: usize = 128 << 10;/' /src/buzzs/crates/servers/single-process/src/php.rs \
     && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
     && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
     && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs \

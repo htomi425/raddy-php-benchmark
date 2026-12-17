@@ -452,7 +452,7 @@ impl Handler for PhpEmbedHandler {
             file_size: 0,
         };
 
-        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(8);
+        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(16);
         let job = Job {
             request: php_req,
             vars,
@@ -479,7 +479,7 @@ impl Handler for PhpEmbedHandler {
             }
         };
         let buf: Bytes = if let Some(second) = out_rx.recv().await {
-            let mut combined = BytesMut::with_capacity(first.len() + second.len() + 4096);
+            let mut combined = BytesMut::with_capacity((first.len() + second.len()).max(65536));
             combined.extend_from_slice(&first);
             combined.extend_from_slice(&second);
             while let Some(chunk) = out_rx.recv().await {
