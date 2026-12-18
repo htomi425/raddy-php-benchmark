@@ -7,7 +7,7 @@ COPY entrypoint.rs /tmp/entrypoint.rs
 RUN RUSTFLAGS="-C target-feature=+crt-static" rustc -O /tmp/entrypoint.rs -o /usr/local/bin/entrypoint \
     && strip /usr/local/bin/entrypoint
 
-# 1. Raddy + buzzs (glibc -> distroless/cc-debian12)
+# 1. Raddy + FerricPHP (glibc -> distroless/cc-debian12)
 FROM rust:bookworm AS builder-raddy-buzzs-glibc
 ARG CARGO_PROFILE_RELEASE_LTO
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -15,10 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
-    && git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
+    && git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/php_streams::state::clear_stat_cache();/php_streams::state::clear_stat_cache(); php_sapi::connection::request_startup();/' /src/buzzs/crates/php-cli-server/src/sapi.rs \
-    && sed -i 's/const OUTPUT_RECORD: usize = 8 << 10;/const OUTPUT_RECORD: usize = 128 << 10;/' /src/buzzs/crates/servers/single-process/src/php.rs \
     && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/buzzs/crates/php-cli/Cargo.toml \
     && printf 'pub mod extensions;\n' > /src/buzzs/crates/php-cli/src/lib.rs
 
@@ -52,7 +50,7 @@ COPY raddy_embed.json /etc/caddy/raddy.json
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/raddy.json"]
 
-# 2. Raddy + buzzs (musl static -> distroless/static-debian12)
+# 2. Raddy + FerricPHP (musl static -> distroless/static-debian12)
 FROM rust:alpine AS builder-raddy-buzzs-musl
 ARG CARGO_PROFILE_RELEASE_LTO
 RUN apk add --no-cache git musl-dev gcc g++ make curl binutils cmake \
@@ -66,10 +64,8 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && make -j"$(nproc)" && make install \
     && rm -rf /tmp/onig-src
 RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
-    && git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
+    && git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/php_streams::state::clear_stat_cache();/php_streams::state::clear_stat_cache(); php_sapi::connection::request_startup();/' /src/buzzs/crates/php-cli-server/src/sapi.rs \
-    && sed -i 's/const OUTPUT_RECORD: usize = 8 << 10;/const OUTPUT_RECORD: usize = 128 << 10;/' /src/buzzs/crates/servers/single-process/src/php.rs \
     && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
     && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
     && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs \

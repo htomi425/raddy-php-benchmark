@@ -65,14 +65,12 @@ COPY Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
-# 3. buzzs-rust-php-project (glibc -> distroless/cc-debian12)
+# 3. FerricPHP (glibc -> distroless/cc-debian12)
 FROM rust:bookworm AS builder-buzzs-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential libonig-dev \
     && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
-    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/php_streams::state::clear_stat_cache();/php_streams::state::clear_stat_cache(); php_sapi::connection::request_startup();/' /src/buzzs/crates/php-cli-server/src/sapi.rs \
-    && sed -i 's/const OUTPUT_RECORD: usize = 8 << 10;/const OUTPUT_RECORD: usize = 128 << 10;/' /src/buzzs/crates/servers/single-process/src/php.rs
+RUN git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
 WORKDIR /src/buzzs
 RUN CARGO_PROFILE_RELEASE_LTO=fat \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
@@ -95,7 +93,7 @@ COPY Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
-# 4. buzzs-rust-php-project (musl static -> distroless/static-debian12)
+# 4. FerricPHP (musl static -> distroless/static-debian12)
 FROM rust:alpine AS builder-buzzs-musl
 RUN apk add --no-cache git musl-dev gcc g++ make curl binutils \
     zlib-dev zlib-static openssl-dev openssl-libs-static pcre2-dev \
@@ -107,10 +105,8 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && ./configure --prefix=/opt/onig --disable-shared --enable-static --with-pic \
     && make -j"$(nproc)" && make install \
     && rm -rf /tmp/onig-src
-RUN git clone --depth 1 https://github.com/davidbuzz/buzzs-rust-php-project.git /src/buzzs \
+RUN git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
     && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/php_streams::state::clear_stat_cache();/php_streams::state::clear_stat_cache(); php_sapi::connection::request_startup();/' /src/buzzs/crates/php-cli-server/src/sapi.rs \
-    && sed -i 's/const OUTPUT_RECORD: usize = 8 << 10;/const OUTPUT_RECORD: usize = 128 << 10;/' /src/buzzs/crates/servers/single-process/src/php.rs \
     && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
     && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
     && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs \
