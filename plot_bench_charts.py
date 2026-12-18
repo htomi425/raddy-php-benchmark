@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-import json
 import sys
 from pathlib import Path
+
+from oha_metrics import load_oha
 
 import matplotlib
 matplotlib.use("Agg")
@@ -25,25 +26,17 @@ TAGS = [
     ("raddy-php-rust-musl",      "Raddy+phpr\n(musl)"),
 ]
 
-def load_oha(path: Path):
-    if not path.exists() or path.stat().st_size == 0:
-        return {}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-
-def read_int(path: Path) -> int:
+def read_int(path: Path) -> float:
     try:
         return int(path.read_text(encoding="utf-8").strip())
     except Exception:
-        return 0
+        return np.nan
 
-def get_rps(d: dict) -> float:
-    return d.get("summary", {}).get("requestsPerSec", 0.0) or 0.0
+def get_rps(metrics) -> float:
+    return metrics["rps"] if metrics else np.nan
 
-def get_p99(d: dict) -> float:
-    return (d.get("latencyPercentiles", {}).get("p99", 0.0) or 0.0) * 1000.0
+def get_p99(metrics) -> float:
+    return metrics["p99_ms"] if metrics and metrics["p99_ms"] is not None else np.nan
 
 def set_xticks_labels(ax, x, labels):
     ax.set_xticks(x)
@@ -100,7 +93,7 @@ def main():
     ax.plot(x, spike_rps, marker="s", linestyle="--", label="/index.php Spike (c=300)", color="#1d4ed8", **kw)
     ax.plot(x, post_rps, marker="^", label="/post.php (POST JSON)", color="#0ea5e9", **kw)
     ax.plot(x, static_rps, marker="D", label="/static/app.js (16KB)", color="#14b8a6", **kw)
-    ax.set_title("HTTP / JSON / Static Throughput (Requests/sec - Higher is Better)")
+    ax.set_title("HTTP / JSON / Static Throughput (HTTP 200/sec - Higher is Better)")
     set_xticks_labels(ax, x, labels)
     ax.legend(fontsize=8)
     ax.grid(True, linestyle="--", alpha=0.35)
@@ -109,7 +102,7 @@ def main():
     ax.plot(x, db_rps, marker="o", label="/db.php (1-row Read)", color="#10b981", **kw)
     ax.plot(x, db_rw_rps, marker="s", label="/db_rw.php (20-row R+W)", color="#059669", **kw)
     ax.plot(x, large_rps, marker="^", label="/large.php (Large JSON)", color="#6366f1", **kw)
-    ax.set_title("DB & Large Payload Throughput (Requests/sec - Higher is Better)")
+    ax.set_title("DB & Large Payload Throughput (HTTP 200/sec - Higher is Better)")
     set_xticks_labels(ax, x, labels)
     ax.legend(fontsize=8)
     ax.grid(True, linestyle="--", alpha=0.35)
@@ -154,7 +147,7 @@ def main():
     ax.legend(lines, [l.get_label() for l in lines], fontsize=8, loc="upper right")
     ax.set_title("Cold Start Time (ms) & Docker Image Size (MiB - Lower is Better)")
 
-    fig.suptitle("Raddy + Rust PHP (Classic vs Worker / Proxy vs In-Process) vs FrankenPHP", fontsize=14, fontweight="bold")
+    fig.suptitle("Raddy + Rust PHP (Classic vs Worker / Standalone vs In-Process) vs FrankenPHP", fontsize=14, fontweight="bold")
     fig.tight_layout(rect=[0, 0.02, 1, 0.96])
     fig.savefig(out_path)
     print(f"Saved chart to {out_path}")

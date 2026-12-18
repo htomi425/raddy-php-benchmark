@@ -189,6 +189,9 @@ until docker compose exec -T mysql mysqladmin ping -h localhost -ubench -pbenchp
   sleep 2
 done
 
+# Drain in-flight requests at the deadline. Bound the wait if a server stalls.
+OHA=(docker compose run --rm --no-deps bench --no-tui -w -t "${OHA_TIMEOUT:-30s}")
+
 for TAG in "${TAGS[@]}"; do
   export CADDYFILE="./Caddyfile"
   export BUZZS_WORKER=""
@@ -255,36 +258,36 @@ for TAG in "${TAGS[@]}"; do
   read_cgroup_cpu_stat > "${RESULTS_DIR}/${TAG}_cpu_stat_start.txt"
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_start_usec.txt"
 
-  docker compose run --rm --no-deps bench --no-tui -z 5s -c 50 http://app/index.php > /dev/null || true
+  "${OHA[@]}" -z 5s -c 50 http://app/index.php > /dev/null
 
   if should_run_scenario "cpu"; then
-    docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json" || true
+    "${OHA[@]}" --output-format json -z 30s -c 100 http://app/index.php     > "${RESULTS_DIR}/${TAG}_cpu.json"
   fi
 
   if should_run_scenario "db"; then
-    docker compose run --rm --no-deps bench --no-tui --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json" || true
+    "${OHA[@]}" --output-format json -z 30s -c 100 http://app/db.php     > "${RESULTS_DIR}/${TAG}_db.json"
   fi
 
   if should_run_scenario "post"; then
-    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 \
+    "${OHA[@]}" --output-format json -z 15s -c 100 \
       -m POST -H "Content-Type: application/json" -d '{"user":"bench","items":[1,2,3,4,5],"note":"benchmark-payload"}' \
-      http://app/post.php > "${RESULTS_DIR}/${TAG}_post.json" || true
+      http://app/post.php > "${RESULTS_DIR}/${TAG}_post.json"
   fi
 
   if should_run_scenario "large"; then
-    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/large.php     > "${RESULTS_DIR}/${TAG}_large.json" || true
+    "${OHA[@]}" --output-format json -z 15s -c 100 http://app/large.php     > "${RESULTS_DIR}/${TAG}_large.json"
   fi
 
   if should_run_scenario "db_rw"; then
-    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/db_rw.php     > "${RESULTS_DIR}/${TAG}_db_rw.json" || true
+    "${OHA[@]}" --output-format json -z 15s -c 100 http://app/db_rw.php     > "${RESULTS_DIR}/${TAG}_db_rw.json"
   fi
 
   if should_run_scenario "spike"; then
-    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 300 http://app/index.php     > "${RESULTS_DIR}/${TAG}_spike.json" || true
+    "${OHA[@]}" --output-format json -z 15s -c 300 http://app/index.php     > "${RESULTS_DIR}/${TAG}_spike.json"
   fi
 
   if should_run_scenario "static"; then
-    docker compose run --rm --no-deps bench --no-tui --output-format json -z 15s -c 100 http://app/static/app.js   > "${RESULTS_DIR}/${TAG}_static.json" || true
+    "${OHA[@]}" --output-format json -z 15s -c 100 http://app/static/app.js   > "${RESULTS_DIR}/${TAG}_static.json"
   fi
 
   date +%s%6N > "${RESULTS_DIR}/${TAG}_wall_end_usec.txt"
