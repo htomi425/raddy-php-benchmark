@@ -460,6 +460,7 @@ impl Handler for PhpEmbedHandler {
             out: out_tx,
             is_static: false,
             declined: Arc::new(AtomicBool::new(false)),
+            body_permit: None,
         };
 
         if let Err(err) = self.pool.submit(job) {
