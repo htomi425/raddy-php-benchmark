@@ -1,0 +1,140 @@
+--- a/crates/php-json/src/encode.rs
++++ b/crates/php-json/src/encode.rs
+@@ -108,6 +108,34 @@
+         return true;
+     }
+     false
++}
++
++// A set of bytes that is conservative for unescaped, valid UTF-8.
++// Any 0xe2 goes to the normal encoder to preserve U+2028/U+2029.
++#[inline]
++pub(crate) fn verbatim_candidate(s: &[u8], options: i64) -> bool {
++    if s.len() < 32
++        || options & UNESCAPED_UNICODE == 0
++        || options & (HEX_TAG | HEX_AMP | HEX_APOS) != 0
++    {
++        return false;
++    }
++    #[inline(always)]
++    fn special(block: &[u8; 32]) -> bool {
++        let mut found = false;
++        for &c in block {
++            found |= (c < 0x20) | (c == b'"') | (c == b'\\') | (c == b'/') | (c == 0xe2);
++        }
++        found
++    }
++    let (blocks, end) = s.as_chunks::<32>();
++    for block in blocks {
++        if special(block) {
++            return false;
++        }
++    }
++    // Overlap the preceding block to check the remainder without padding.
++    end.is_empty() || s.last_chunk::<32>().is_some_and(|last| !special(last))
+ }
+
+ #[inline(always)]
+@@ -677,7 +705,11 @@
+             }
+         }
+         let esc = select_esc_table(options, valid_utf8);
+-        let first = s.iter().position(|&b| esc[usize::from(b)]);
++        let first = if valid_utf8 && verbatim_candidate(s, options) {
++            None
++        } else {
++            s.iter().position(|&b| esc[usize::from(b)])
++        };
+         if first.is_none() {
+             // Nothing to escape: one reservation, three appends.
+             self.reserve_output(buf, s.len().saturating_add(2))?;
+@@ -948,4 +980,28 @@
+             }
+         }
+     }
+-}
++
++    #[test]
++    fn fast_filter_matches_utf8_escape_table_for_every_byte_and_offset() {
++        // Include the first full block, exact multiples, and all tail widths.
++        for len in 32..=97 {
++            let mut v = vec![b'a'; len];
++            for i in 0..len {
++                for c in 0..=u8::MAX {
++                    v[i] = c;
++                    assert_eq!(
++                        verbatim_candidate(&v, UNESCAPED_UNICODE),
++                        !ESC_UTF8_SLASH[c as usize],
++                        "len={len} i={i} byte={c}"
++                    );
++                }
++                v[i] = b'a';
++            }
++        }
++        assert!(!verbatim_candidate(&[b'a'; 31], UNESCAPED_UNICODE));
++        for mask in [HEX_TAG, HEX_APOS, HEX_AMP] {
++            assert!(!verbatim_candidate(&[b'a'; 32], UNESCAPED_UNICODE | mask));
++        }
++        assert!(!verbatim_candidate(&[b'a'; 32], 0));
++    }
++}
+--- a/crates/php-json/src/plain.rs
++++ b/crates/php-json/src/plain.rs
+@@ -13,7 +13,7 @@
+ //! error (invalid UTF-8, depth) and any large output; the caller then runs
+ //! the full encoder, which reports the error or accounts for the memory.
+
+-use crate::encode::{format_double, needs_escape, next_utf8_char};
++use crate::encode::{format_double, needs_escape, next_utf8_char, verbatim_candidate};
+ use crate::flags::{
+     FORCE_OBJECT, HEX_AMP, HEX_APOS, HEX_QUOT, HEX_TAG, NUMERIC_CHECK, PRESERVE_ZERO_FRACTION,
+     UNESCAPED_LINE_TERMINATORS, UNESCAPED_SLASHES, UNESCAPED_UNICODE,
+@@ -206,6 +206,12 @@
+         }
+         let buf = &mut *self.buf;
+         buf.push(b'"');
++        if verbatim_candidate(s, options) && (z.is_valid_utf8() || std::str::from_utf8(s).is_ok()) {
++            buf.push_bytes(s);
++            buf.push(b'"');
++            z.mark_valid_utf8();
++            return true;
++        }
+         let mut pos = 0;
+         while pos < s.len() {
+             let run = s[pos..]
+@@ -426,4 +432,34 @@
+             );
+         }
+     }
+-}
++
++    #[test]
++    fn verbatim_strings_require_valid_utf8() {
++        let mut v = vec![b'a'; 100];
++        for i in [0, 31, 32, 63, 64, 98, 99] {
++            v[i] = 0xff;
++            let text = ZStr::from(&v[..]);
++            assert!(plain(&Value::Str(text.clone()), UNESCAPED_UNICODE, DEFAULT_DEPTH).is_none());
++            assert!(!text.is_valid_utf8());
++            v[i] = b'a';
++        }
++        for add in [
++            "日本語",
++            "\u{2028}",
++            "\u{2029}",
++            "😀",
++            "\t",
++            "\\",
++            "&<>/'",
++            "\"",
++        ] {
++            let text = s(&("a".repeat(63) + add + &"z".repeat(35)));
++            for flags in [UNESCAPED_UNICODE, PLAIN_FLAGS, UNESCAPED_UNICODE | HEX_TAG] {
++                assert_eq!(
++                    plain(&text, flags, DEFAULT_DEPTH),
++                    full(&text, flags, DEFAULT_DEPTH)
++                );
++            }
++        }
++    }
++}
