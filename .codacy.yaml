@@ -1,0 +1,14 @@
+---
+exclude_paths:
+  - "results/**"
+  - "patches/**"
+engines:
+  semgrep:
+    exclude_paths:
+      - "public/static/app.js"
+  eslint9:
+    exclude_paths:
+      - "public/static/app.js"
+  lizard:
+    exclude_paths:
+      - "test_*.py"
