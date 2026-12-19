@@ -30,7 +30,7 @@ def read_int(path: Path) -> int:
     except Exception:
         return 0
 
-def parse_cpu_stat(path: Path) -> dict:
+def parse_counters(path: Path) -> dict:
     out = {}
     if not path.exists():
         return out
@@ -111,6 +111,47 @@ def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
     lines.append("")
     return "\n".join(lines)
 
+def render_db_changes(results_dir: Path) -> str:
+    keys = ("Com_update", "Com_commit", "Innodb_rows_updated")
+    rows = []
+    for tag, label in TAGS:
+        start = results_dir / f"{tag}_db_rw_before.txt"
+        end = results_dir / f"{tag}_db_rw_after.txt"
+        if not (start.exists() or end.exists()):
+            continue  # Older artifacts and runs without db_rw.
+        m = load_oha(results_dir / f"{tag}_db_rw.json")
+        if not m:
+            continue
+        before, after = parse_counters(start), parse_counters(end)
+        ok = m["ok_200"]
+        if any(k not in before or k not in after or after[k] < before[k] for k in keys):
+            rows.append(f"| {label} | {ok:,} | - | - | - | - | - |")
+            continue
+        updates, commits, changed = (after[k] - before[k] for k in keys)
+        rate = share = "-"
+        # db_rw issues one single-row UPDATE and one COMMIT per success.
+        if m["clean"] and updates == commits == ok and changed <= updates:
+            fraction = changed / updates
+            rate = f"{m['rps'] * fraction:,.1f}"
+            share = f"{fraction:.1%}"
+        rows.append(f"| {label} | {ok:,} | {updates:,} | {commits:,} | {changed:,} | {rate} | {share} |")
+
+    if not rows:
+        return ""
+    return "\n".join([
+        "### MySQL の更新状況",
+        "",
+        "| 構成パターン | HTTP 200 | UPDATE | COMMIT | 変更行数 | 変更行/s | 変更行数 / UPDATE |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        *rows,
+        "",
+        "専用 MySQL の `Com_update`、`Com_commit`、`Innodb_rows_updated` の計測前後の差です。"
+        "同じ行を同じ秒に再更新すると `updated_at` が変わらない場合があります。",
+        "他に書き込みがない前提で、全件成功し、HTTP 200・UPDATE・COMMIT が同数で、"
+        "変更行数が UPDATE 数以下のときだけ、変更行数を oha の実測秒数と UPDATE 数でそれぞれ割って表示します。",
+        "",
+    ])
+
 def render_resource_table(results_dir: Path) -> str:
     lines = [
         "## 8. リソース効率・起動速度比較（cgroup v2 計測）",
@@ -125,8 +166,8 @@ def render_resource_table(results_dir: Path) -> str:
         startup_ms = read_int(results_dir / f"{tag}_startup_ms.txt")
         idle_mb = read_int(results_dir / f"{tag}_mem_idle_bytes.txt") / (1024 * 1024)
         peak_mb = read_int(results_dir / f"{tag}_mem_peak_bytes.txt") / (1024 * 1024)
-        c_start = parse_cpu_stat(results_dir / f"{tag}_cpu_stat_start.txt")
-        c_end = parse_cpu_stat(results_dir / f"{tag}_cpu_stat_end.txt")
+        c_start = parse_counters(results_dir / f"{tag}_cpu_stat_start.txt")
+        c_end = parse_counters(results_dir / f"{tag}_cpu_stat_end.txt")
         cpu_sec = max(0, c_end.get("usage_usec", 0) - c_start.get("usage_usec", 0)) / 1_000_000
         throt_ms = max(0, c_end.get("throttled_usec", 0) - c_start.get("throttled_usec", 0)) / 1_000
         lines.append(
@@ -146,6 +187,9 @@ def main():
     print(render_oha_table("3. POST JSON リクエスト処理 (`/post.php`, c=100)", results_dir, "post"))
     print(render_oha_table("4. 大容量 JSON レスポンス (`/large.php`, c=100)", results_dir, "large"))
     print(render_oha_table("5. MySQL 読み書き混合・複数行 (`/db_rw.php`, c=100)", results_dir, "db_rw"))
+    db_changes = render_db_changes(results_dir)
+    if db_changes:
+        print(db_changes)
     print(render_oha_table("6. 高並列スパイク負荷 (`/index.php`, c=300)", results_dir, "spike"))
     print(render_oha_table("7. 静的ファイル配信性能 (`/static/app.js`, 16KB, c=100)", results_dir, "static"))
     print(render_resource_table(results_dir))

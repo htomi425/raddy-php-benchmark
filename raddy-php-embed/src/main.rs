@@ -24,6 +24,9 @@ php_memlimit::install_global_allocator!();
 const STAT_TTL_MS: u64 = 2000;
 const MAX_CACHE_ENTRIES: usize = 1024;
 const MAX_STATIC_FILE_BYTES: u64 = 4 * 1024 * 1024;
+// A full channel makes FerricPHP wait 1 ms before its first retry. Leave
+// room for short flush() bursts until the response task gets to run.
+const PHP_OUTPUT_CHANNEL_CAPACITY: usize = 16;
 
 #[derive(Debug, Deserialize)]
 struct PhpEmbedConfig {
@@ -479,7 +482,7 @@ impl Handler for PhpEmbedHandler {
             file_size: 0,
         };
 
-        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(4);
+        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(PHP_OUTPUT_CHANNEL_CAPACITY);
         let job = Job {
             request: php_req,
             vars,
