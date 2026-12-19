@@ -27,7 +27,7 @@
                 {
                   "handler": "php_embed",
                   "root": "/var/www/html",
-                  "threads": 4,
+                  "threads": 8,
                   "queue": 512,
                   "worker": "/var/www/html/worker.php"
                 }
