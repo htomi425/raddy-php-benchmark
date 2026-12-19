@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Build three local binaries. Never edit the benchmark checkout or publish an image.
+# Build the default suite and optionally the 16 KiB boundary variant. Never edit the benchmark checkout or publish an image.
 set -euo pipefail
 
+variants=(stock tuned blocks)
+if [[ "${1:-}" == "--boundary" ]]; then
+  variants+=(bound)
+  shift
+fi
 if (( $# < 1 || $# > 2 )); then
-  echo "Usage: $0 NEW_OUTPUT_DIR [Cargo.lock]" >&2
+  echo "Usage: $0 [--boundary] NEW_OUTPUT_DIR [Cargo.lock]" >&2
   exit 2
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -44,15 +49,16 @@ if [[ ! -e Cargo.lock ]]; then
   cargo generate-lockfile
 fi
 cp Cargo.lock "$work/"
-for variant in stock tuned blocks; do
+for variant in "${variants[@]}"; do
   case "$variant" in
     tuned)  git -C ../buzzs apply "$here/01-encode.patch" ;;
     blocks) git -C ../buzzs apply "$here/02-blocks.patch" ;;
+    bound)  git -C ../buzzs apply "$here/03-bound.patch" ;;
   esac
   cargo test --release --locked --lib -p php-json -p php-ext-json
   cargo build --release --locked
   strip -o "$work/$variant" "$CARGO_TARGET_DIR/release/raddy-php-embed"
 done
 cd "$work"
-sha256sum Cargo.lock stock tuned blocks > SHA256SUMS
+sha256sum Cargo.lock "${variants[@]}" > SHA256SUMS
 cat SHA256SUMS
