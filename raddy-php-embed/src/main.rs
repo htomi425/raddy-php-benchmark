@@ -123,23 +123,38 @@ impl StaticCacheHandler {
 
 fn mime_from_ext(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?;
-    match ext.to_ascii_lowercase().as_str() {
-        "js" | "mjs" => Some("text/javascript; charset=utf-8"),
-        "css" => Some("text/css; charset=utf-8"),
-        "html" | "htm" => Some("text/html; charset=utf-8"),
-        "json" => Some("application/json; charset=utf-8"),
-        "svg" => Some("image/svg+xml"),
-        "png" => Some("image/png"),
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        "gif" => Some("image/gif"),
-        "webp" => Some("image/webp"),
-        "ico" => Some("image/x-icon"),
-        "wasm" => Some("application/wasm"),
-        "txt" => Some("text/plain; charset=utf-8"),
-        "xml" => Some("application/xml; charset=utf-8"),
-        "woff2" => Some("font/woff2"),
-        "woff" => Some("font/woff"),
-        _ => None,
+    if ext.eq_ignore_ascii_case("js") || ext.eq_ignore_ascii_case("mjs") {
+        Some("text/javascript; charset=utf-8")
+    } else if ext.eq_ignore_ascii_case("css") {
+        Some("text/css; charset=utf-8")
+    } else if ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm") {
+        Some("text/html; charset=utf-8")
+    } else if ext.eq_ignore_ascii_case("json") {
+        Some("application/json; charset=utf-8")
+    } else if ext.eq_ignore_ascii_case("svg") {
+        Some("image/svg+xml")
+    } else if ext.eq_ignore_ascii_case("png") {
+        Some("image/png")
+    } else if ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg") {
+        Some("image/jpeg")
+    } else if ext.eq_ignore_ascii_case("gif") {
+        Some("image/gif")
+    } else if ext.eq_ignore_ascii_case("webp") {
+        Some("image/webp")
+    } else if ext.eq_ignore_ascii_case("ico") {
+        Some("image/x-icon")
+    } else if ext.eq_ignore_ascii_case("wasm") {
+        Some("application/wasm")
+    } else if ext.eq_ignore_ascii_case("txt") {
+        Some("text/plain; charset=utf-8")
+    } else if ext.eq_ignore_ascii_case("xml") {
+        Some("application/xml; charset=utf-8")
+    } else if ext.eq_ignore_ascii_case("woff2") {
+        Some("font/woff2")
+    } else if ext.eq_ignore_ascii_case("woff") {
+        Some("font/woff")
+    } else {
+        None
     }
 }
 
@@ -351,6 +366,18 @@ fn map_method(m: &http::Method) -> PhpMethod {
     }
 }
 
+#[inline]
+fn is_hop_by_hop(name: &str) -> bool {
+    name.eq_ignore_ascii_case("connection")
+        || name.eq_ignore_ascii_case("keep-alive")
+        || name.eq_ignore_ascii_case("proxy-authenticate")
+        || name.eq_ignore_ascii_case("proxy-authorization")
+        || name.eq_ignore_ascii_case("te")
+        || name.eq_ignore_ascii_case("trailer")
+        || name.eq_ignore_ascii_case("transfer-encoding")
+        || name.eq_ignore_ascii_case("upgrade")
+}
+
 #[async_trait]
 impl Handler for PhpEmbedHandler {
     async fn handle(&self, ctx: &mut Context) -> Result<()> {
@@ -452,7 +479,7 @@ impl Handler for PhpEmbedHandler {
             file_size: 0,
         };
 
-        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(16);
+        let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(4);
         let job = Job {
             request: php_req,
             vars,
@@ -494,12 +521,31 @@ impl Handler for PhpEmbedHandler {
         if let Some(body_offset) = cgi::head_end(&buf) {
             let head = cgi::parse_head(&buf[..body_offset]);
             ctx.status = Some(StatusCode::from_u16(head.status).unwrap_or(StatusCode::OK));
-            for (k, v) in cgi::without_hop_by_hop(head.headers) {
-                if let (Ok(name), Ok(val)) = (
-                    HeaderName::try_from(k.as_str()),
-                    HeaderValue::from_bytes(&v),
-                ) {
-                    ctx.response_headers.append(name, val);
+            ctx.response_headers.reserve(head.headers.len());
+            let has_connection = head
+                .headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("connection"));
+            if has_connection {
+                for (k, v) in cgi::without_hop_by_hop(head.headers) {
+                    if let (Ok(name), Ok(val)) = (
+                        HeaderName::try_from(k.as_str()),
+                        HeaderValue::from_bytes(&v),
+                    ) {
+                        ctx.response_headers.append(name, val);
+                    }
+                }
+            } else {
+                for (k, v) in head.headers {
+                    if is_hop_by_hop(&k) {
+                        continue;
+                    }
+                    if let (Ok(name), Ok(val)) = (
+                        HeaderName::try_from(k.as_str()),
+                        HeaderValue::from_bytes(&v),
+                    ) {
+                        ctx.response_headers.append(name, val);
+                    }
                 }
             }
             ctx.response_body = Some(buf.slice(body_offset..));
