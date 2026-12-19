@@ -184,6 +184,18 @@ read_cgroup_cpu_stat() {
   fi
 }
 
+# Read outside oha's timed interval. A missing snapshot must not look like zero writes.
+snapshot_db_status() {
+  local out="$1"
+  local query="SHOW GLOBAL STATUS WHERE Variable_name IN ('Com_update', 'Com_commit', 'Innodb_rows_updated')"
+  if ! docker compose exec -T mysql sh -c \
+      'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" --batch --skip-column-names -e "$1"' \
+      sh "$query" > "$out"; then
+    : > "$out"
+    echo "WARNING: Could not collect MySQL status for $out" >&2
+  fi
+}
+
 docker compose up -d mysql
 until docker compose exec -T mysql mysqladmin ping -h localhost -ubench -pbenchpass --silent; do
   sleep 2
@@ -279,7 +291,9 @@ for TAG in "${TAGS[@]}"; do
   fi
 
   if should_run_scenario "db_rw"; then
+    snapshot_db_status "${RESULTS_DIR}/${TAG}_db_rw_before.txt"
     "${OHA[@]}" --output-format json -z 15s -c 100 http://app/db_rw.php     > "${RESULTS_DIR}/${TAG}_db_rw.json"
+    snapshot_db_status "${RESULTS_DIR}/${TAG}_db_rw_after.txt"
   fi
 
   if should_run_scenario "spike"; then
