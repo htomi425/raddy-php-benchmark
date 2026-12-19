@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from oha_metrics import load_oha
+from raddy_worker_settings import WORKER_TAGS, explicit_pool
 
 BASELINE_TAG = "frankenphp-worker-glibc"
 
@@ -65,6 +66,12 @@ def render_host_info(results_dir: Path) -> str:
         f"| cpuset 割り当て | APP: `{info.get('cpuset_app', '-')}` / MYSQL: `{info.get('cpuset_mysql', '-')}` / BENCH: `{info.get('cpuset_bench', '-')}` |",
         f"| 単一コア基準 (SHA-256) | {info.get('cpu_bench_sha256_ms', '-')} ms |",
     ]
+    pools = info.get("raddy_worker_settings")
+    if isinstance(pools, dict):
+        for tag, label in TAGS:
+            pool = pools.get(tag)
+            if tag in WORKER_TAGS and explicit_pool(pool):
+                lines.append(f"| {label} の設定 | `threads={pool['threads']}` / `queue={pool['queue']}` |")
     if run_label:
         lines.append(f"| CI Run | {run_label} |")
     lines.append("")
