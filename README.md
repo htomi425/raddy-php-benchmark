@@ -1,18 +1,28 @@
 # raddy-php-benchmark
 
-Raddy（Rust製Webサーバー）と Rust 製 PHP ランタイム（`php-rust` / `buzzs-rust-php-project`）を組み合わせた 4 パターン（`glibc` / `musl`）と、リファレンス実装である公式 **FrankenPHP（Go + C言語 PHP）** の計 5 パターンを同一条件（2 vCPU / 512 MiB / c100 / 30s）で自動ビルド・比較計測するリポジトリです。
+Raddy に Rust 製の PHP ランタイムを組み込んだ構成を、単体サーバーや FrankenPHP と比較します。既定では 9 イメージから 14 構成を起動し、7 シナリオを計測します。
 
-## 比較対象（5パターン）
+## 比較対象
 
-| タグ名 (`IMAGE_TAG`) | Webサーバー | PHPランタイム | リンク方式 / ベースイメージ |
-| :--- | :--- | :--- | :--- |
-| `frankenphp-glibc` | FrankenPHP (Go) | 公式 PHP (C) | `dunglas/frankenphp:1-bookworm` (glibc) |
-| `php-rust-glibc` | Raddy (Rust) | `francescotinti/php-rust` | `debian:bookworm-slim` (glibc) |
-| `php-rust-musl` | Raddy (Rust) | `francescotinti/php-rust` | `busybox:musl` (static) |
-| `buzzs-glibc` | Raddy (Rust) | `davidbuzz/buzzs-rust-php-project` | `debian:bookworm-slim` (glibc) |
-| `buzzs-musl` | Raddy (Rust) | `davidbuzz/buzzs-rust-php-project` | `busybox:musl` (static) |
+| 構成 | タグ | 構成数 |
+| --- | --- | ---: |
+| FrankenPHP 公式 PHP | `frankenphp-glibc`、`frankenphp-worker-glibc` | 2 |
+| php-rust 単体 | `php-rust-{glibc,musl}` | 2 |
+| FerricPHP 単体 | `buzzs-{glibc,musl}`、`buzzs-worker-{glibc,musl}` | 4 |
+| Raddy + FerricPHP | `raddy-buzzs-{glibc,musl}`、`raddy-buzzs-worker-{glibc,musl}` | 4 |
+| Raddy + php-rust | `raddy-php-rust-{glibc,musl}` | 2 |
 
-## 自動化ワークフロー
+`{glibc,musl}` はそれぞれ 2 タグを表します。Worker は同じイメージの起動設定で切り替えます。条件とシナリオは [計測スクリプト](run_bench_and_report.sh) で確認できます。
 
-1. `.github/workflows/build-and-push.yml`: 全 5 パターンの Docker イメージを並列ビルドし、GHCR（および Secrets 設定時は Docker Hub）へ自動プッシュします。
-2. `.github/workflows/benchmark.yml`: ビルド完了後、5 パターンのベンチマーク（`oha` + `cgroup v2`）を実行し、`results/report.md` と `results/benchmark_charts.png` を生成します。
+## 計測結果の確認
+
+1. [イメージのビルド](.github/workflows/build-and-push.yml) に成功すると、[ベンチマーク](.github/workflows/benchmark.yml) が実行されます。手動実行ではタグやシナリオを絞れます。
+2. [Actions の実行一覧](https://github.com/htomi425/raddy-php-benchmark/actions/workflows/benchmark.yml) で対象の実行を開くと、Summary にレポートが表示されます。Artifacts の `benchmark-results` にレポート、グラフ、oha の JSON、cgroup や MySQL の計測値が入ります。
+
+GitHub CLI で実行 ID を指定して取得する例です。実行 ID は Actions の URL の `/runs/` の後にある数字です。
+
+```bash
+gh run download "$RUN_ID" --name benchmark-results --dir "bench-$RUN_ID"
+```
+
+計測ジョブはブランチへ直接 push しません。リポジトリの `results/` は過去のスナップショットです。更新する場合は実行番号と対象条件を確認し、取得した `report.md` と `benchmark_charts.png` を PR で反映してください。
