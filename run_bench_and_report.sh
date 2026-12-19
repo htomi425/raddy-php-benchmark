@@ -310,6 +310,16 @@ for TAG in "${TAGS[@]}"; do
 
   docker image inspect "${REGISTRY_PREFIX:-raddy-php}:${IMAGE_TAG}" --format "{{.Size}}" > "${RESULTS_DIR}/${TAG}_image_size.txt"
 
+  # Capture the actual mounted settings after all timings and cgroup snapshots.
+  case "${TAG}" in
+    raddy-buzzs-worker-glibc|raddy-buzzs-worker-musl)
+      if ! docker exec bench-app /usr/local/bin/entrypoint --cat /etc/caddy/raddy.json | \
+           python3 raddy_worker_settings.py "${RESULTS_DIR}/host_info.json" "${TAG}"; then
+        echo "WARNING: Could not record worker settings for ${TAG}" >&2
+      fi
+      ;;
+  esac
+
   docker compose stop app && docker compose rm -f app
 done
 
