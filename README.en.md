@@ -28,3 +28,11 @@ gh run download "$RUN_ID" --name benchmark-results --dir "bench-$RUN_ID"
 ```
 
 Benchmark jobs do not push directly to any branch. The `results/` directory in this repository holds a past snapshot. To update it, verify the run number and target settings, then submit the downloaded `report.md` and `benchmark_charts.png` via a pull request.
+
+### Which HTTP 200 results count toward comparisons?
+
+HTTP 200/s is the number of HTTP 200 responses divided by elapsed seconds. Runs with no successful responses, non-200 statuses, errors or deadline cancellations are excluded from ranking, baseline ratios and the HTTP 200/s and p99 charts. A table has no ratios when its baseline is excluded.
+
+For fixed-size responses, even a run with all HTTP 200 statuses must have an oha `summary.totalData` equal to the response count multiplied by the expected body size. The table flags missing or mismatched byte totals and excludes these rows from comparisons. The expected sizes are 99 bytes for CPU and spike, 93 for POST, 68,581 for large and 15,947 for static. Review the [expected sizes](oha_metrics.py) whenever you change the response or POST input.
+
+This aggregate check cannot detect an incorrect body of the same length or discrepancies that cancel each other out. DB read and mixed read/write responses vary in length, so this check skips them.

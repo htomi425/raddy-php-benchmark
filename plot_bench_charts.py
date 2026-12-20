@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-from oha_metrics import load_oha
+from oha_metrics import load_case
 
 import matplotlib
 matplotlib.use("Agg")
@@ -33,10 +33,10 @@ def read_int(path: Path) -> float:
         return np.nan
 
 def get_rps(metrics) -> float:
-    return metrics["rps"] if metrics else np.nan
+    return metrics["rps"] if metrics and metrics["clean"] else np.nan
 
 def get_p99(metrics) -> float:
-    return metrics["p99_ms"] if metrics and metrics["p99_ms"] is not None else np.nan
+    return metrics["p99_ms"] if metrics and metrics["clean"] and metrics["p99_ms"] is not None else np.nan
 
 def set_xticks_labels(ax, x, labels):
     ax.set_xticks(x)
@@ -56,13 +56,13 @@ def main():
     mem_idle, mem_peak, startup_ms, img_size = [], [], [], []
 
     for tag, _ in TAGS:
-        c = load_oha(results_dir / f"{tag}_cpu.json")
-        sp = load_oha(results_dir / f"{tag}_spike.json")
-        po = load_oha(results_dir / f"{tag}_post.json")
-        st = load_oha(results_dir / f"{tag}_static.json")
-        d = load_oha(results_dir / f"{tag}_db.json")
-        drw = load_oha(results_dir / f"{tag}_db_rw.json")
-        lg = load_oha(results_dir / f"{tag}_large.json")
+        c = load_case(results_dir, tag, "cpu")
+        sp = load_case(results_dir, tag, "spike")
+        po = load_case(results_dir, tag, "post")
+        st = load_case(results_dir, tag, "static")
+        d = load_case(results_dir, tag, "db")
+        drw = load_case(results_dir, tag, "db_rw")
+        lg = load_case(results_dir, tag, "large")
 
         cpu_rps.append(get_rps(c))
         spike_rps.append(get_rps(sp))

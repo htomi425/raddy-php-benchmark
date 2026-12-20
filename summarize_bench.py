@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from oha_metrics import load_oha
+from oha_metrics import load_case
 from raddy_worker_settings import WORKER_TAGS, explicit_pool
 
 BASELINE_TAG = "frankenphp-worker-glibc"
@@ -77,18 +77,28 @@ def render_host_info(results_dir: Path) -> str:
     lines.append("")
     return "\n".join(lines)
 
-def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
-    rows = []
-    max_rps = -1.0
-    baseline_rps = None
-    for tag, label in TAGS:
-        m = load_oha(results_dir / f"{tag}_{suffix}.json")
-        rows.append((tag, label, m))
-        if m and m["rps"] > max_rps and m["clean"]:
-            max_rps = m["rps"]
-        if tag == BASELINE_TAG and m and m["clean"]:
-            baseline_rps = m["rps"]
+def _format_rps(metrics, best):
+    value = f"{metrics['rps']:,.1f}"
+    if metrics["body_error"]:
+        return f"{value} ※{metrics['body_error']}・比較対象外"
+    if metrics["clean"] and metrics["rps"] == best:
+        return f"**{value}**"
+    return value
 
+
+def _format_ratio(tag, comparable):
+    if tag not in comparable or BASELINE_TAG not in comparable:
+        return "-"
+    if tag == BASELINE_TAG:
+        return "1.00× (基準)"
+    ratio = comparable[tag] / comparable[BASELINE_TAG]
+    return f"{ratio:.2f}×" if ratio >= 1.0 else f"{ratio * 100:.1f}%"
+
+
+def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
+    rows = [(tag, label, load_case(results_dir, tag, suffix)) for tag, label in TAGS]
+    comparable = {tag: m["rps"] for tag, _, m in rows if m and m["clean"]}
+    best = max(comparable.values(), default=None)
     lines = [
         f"## {title}",
         "",
@@ -99,14 +109,8 @@ def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
         if not m:
             lines.append(f"| {label} | - | - | - | - | - | - | - / - / - / - |")
             continue
-        rps_str = f"**{m['rps']:,.1f}**" if m["clean"] and m["rps"] == max_rps and max_rps > 0 else f"{m['rps']:,.1f}"
-        if baseline_rps and m["clean"]:
-            ratio = m["rps"] / baseline_rps
-            ratio_str = f"{ratio:.2f}×" if ratio >= 1.0 else f"{ratio * 100:.1f}%"
-            if tag == BASELINE_TAG:
-                ratio_str = "1.00× (基準)"
-        else:
-            ratio_str = "-"
+        rps_str = _format_rps(m, best)
+        ratio_str = _format_ratio(tag, comparable)
         latency = " | ".join(
             f"{m[key]:.2f}" if m[key] is not None else "-"
             for key in ("avg_ms", "p50_ms", "p95_ms", "p99_ms")
@@ -118,6 +122,18 @@ def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
     lines.append("")
     return "\n".join(lines)
 
+def _change_rates(metrics, updates, commits, changed):
+    # db_rw issues one single-row UPDATE and one COMMIT per success.
+    if metrics["clean"] and updates == commits == metrics["ok_200"] and changed <= updates:
+        fraction = changed / updates
+        return f"{metrics['rps'] * fraction:,.1f}", f"{fraction:.1%}"
+    return "-", "-"
+
+
+def _valid_counters(keys, before, after):
+    return all(k in before and k in after and after[k] >= before[k] for k in keys)
+
+
 def render_db_changes(results_dir: Path) -> str:
     keys = ("Com_update", "Com_commit", "Innodb_rows_updated")
     rows = []
@@ -126,21 +142,16 @@ def render_db_changes(results_dir: Path) -> str:
         end = results_dir / f"{tag}_db_rw_after.txt"
         if not (start.exists() or end.exists()):
             continue  # Older artifacts and runs without db_rw.
-        m = load_oha(results_dir / f"{tag}_db_rw.json")
+        m = load_case(results_dir, tag, "db_rw")
         if not m:
             continue
         before, after = parse_counters(start), parse_counters(end)
         ok = m["ok_200"]
-        if any(k not in before or k not in after or after[k] < before[k] for k in keys):
+        if not _valid_counters(keys, before, after):
             rows.append(f"| {label} | {ok:,} | - | - | - | - | - |")
             continue
         updates, commits, changed = (after[k] - before[k] for k in keys)
-        rate = share = "-"
-        # db_rw issues one single-row UPDATE and one COMMIT per success.
-        if m["clean"] and updates == commits == ok and changed <= updates:
-            fraction = changed / updates
-            rate = f"{m['rps'] * fraction:,.1f}"
-            share = f"{fraction:.1%}"
+        rate, share = _change_rates(m, updates, commits, changed)
         rows.append(f"| {label} | {ok:,} | {updates:,} | {commits:,} | {changed:,} | {rate} | {share} |")
 
     if not rows:
