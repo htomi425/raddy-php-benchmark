@@ -20,6 +20,7 @@ Raddy に Rust 製の PHP ランタイムを組み込んだ構成を、単体サ
 
 1. [イメージのビルド](.github/workflows/build-and-push.yml) に成功すると、[ベンチマーク](.github/workflows/benchmark.yml) が実行されます。手動実行ではタグやシナリオを絞れます。
 2. [Actions の実行一覧](https://github.com/htomi425/raddy-php-benchmark/actions/workflows/benchmark.yml) で対象の実行を開くと、Summary にレポートが表示されます。Artifacts の `benchmark-results` にレポート、グラフ、oha の JSON、cgroup や MySQL の計測値が入ります。
+3. 実行間のイメージを比較するには、成果物の `images.tsv` で `platform` と `image_id` を確認します。アプリと MySQL は実際のコンテナのイメージ、oha は終了時点でローカルにある Compose 指定のイメージです。取得できなかった行は警告を出して省略します。ローカルビルドでは `repo_digests` が空になることがあります。
 
 GitHub CLI で実行 ID を指定して取得する例です。実行 ID は Actions の URL の `/runs/` の後にある数字です。
 

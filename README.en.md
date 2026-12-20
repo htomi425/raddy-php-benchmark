@@ -20,6 +20,7 @@ Benchmarks Raddy embedded with Rust PHP runtimes against standalone servers and 
 
 1. After [image builds](.github/workflows/build-and-push.yml) succeed, the [benchmark workflow](.github/workflows/benchmark.yml) runs automatically. Manual dispatches can filter tags and scenarios.
 2. Open a run in the [Actions run list](https://github.com/htomi425/raddy-php-benchmark/actions/workflows/benchmark.yml) to view the report in the job Summary. The `benchmark-results` artifact contains the report, charts, raw `oha` JSON, and cgroup/MySQL metrics.
+3. To compare images across runs, check `platform` and `image_id` in the artifact’s `images.tsv`. App and MySQL rows identify the images of the actual containers. The oha row identifies the local image referenced by Compose at the end of the run. Missing metadata produces a warning and the row is omitted. Local builds may have no `repo_digests`.
 
 Example using the GitHub CLI (where `$RUN_ID` is the number after `/runs/` in the Actions URL):
 

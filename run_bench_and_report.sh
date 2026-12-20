@@ -184,6 +184,23 @@ read_cgroup_cpu_stat() {
   fi
 }
 
+# Capture immutable container image IDs, even if a tag was moved after startup.
+record_image() {
+  local name="$1" source="$2" ref="$3" details
+  if [[ "$source" == container ]]; then
+    if ! ref="$(docker container inspect --format '{{.Image}}' "$ref")"; then
+      echo "WARNING: Could not read container image ID for $name" >&2
+      return 0
+    fi
+  fi
+  local format='{{printf "%s\t%s/%s\t%s" .Id .Os .Architecture (json .RepoDigests)}}'
+  if [[ -n "$ref" ]] && details="$(docker image inspect --format "$format" "$ref")" && [[ -n "$details" ]]; then
+    printf '%s\t%s\t%s\n' "$name" "$source" "$details" >> "$IMAGE_RECORD"
+  else
+    echo "WARNING: Could not record image metadata for $name" >&2
+  fi
+}
+
 # Read outside oha's timed interval. A missing snapshot must not look like zero writes.
 snapshot_db_status() {
   local out="$1"
@@ -195,6 +212,9 @@ snapshot_db_status() {
     echo "WARNING: Could not collect MySQL status for $out" >&2
   fi
 }
+
+IMAGE_RECORD="${RESULTS_DIR}/images.tsv"
+printf 'name\tsource\timage_id\tplatform\trepo_digests\n' > "$IMAGE_RECORD"
 
 docker compose up -d mysql
 until docker compose exec -T mysql mysqladmin ping -h localhost -ubench -pbenchpass --silent; do
@@ -320,8 +340,18 @@ for TAG in "${TAGS[@]}"; do
       ;;
   esac
 
+  record_image "$TAG" container bench-app
   docker compose stop app && docker compose rm -f app
 done
+
+record_image mysql container bench-mysql
+# oha is run with --rm. Record the local image reference separately from observed container IDs.
+if bench_image="$(docker compose --profile bench config --format json | \
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["bench"]["image"])')"; then
+  record_image oha reference "$bench_image"
+else
+  echo "WARNING: Could not resolve the oha image reference" >&2
+fi
 
 python3 summarize_bench.py "${RESULTS_DIR}" | tee "${RESULTS_DIR}/report.md"
 
