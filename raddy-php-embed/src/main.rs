@@ -19,6 +19,8 @@ use std::sync::{Arc, RwLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 
+mod response;
+
 php_memlimit::install_global_allocator!();
 
 const STAT_TTL_MS: u64 = 2000;
@@ -521,7 +523,7 @@ impl Handler for PhpEmbedHandler {
             first
         };
 
-        if let Some(body_offset) = cgi::head_end(&buf) {
+        if let Some(body_offset) = response::head_end(&buf) {
             let head = cgi::parse_head(&buf[..body_offset]);
             ctx.status = Some(StatusCode::from_u16(head.status).unwrap_or(StatusCode::OK));
             ctx.response_headers.reserve(head.headers.len());
