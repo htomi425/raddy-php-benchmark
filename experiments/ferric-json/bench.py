@@ -21,6 +21,7 @@ from oha_metrics import completed
 
 VARIANTS = ("stock", "tuned", "blocks")
 BOUNDARY = ("stock", "blocks", "bound")
+PGO = ("stock", "optimized", "blocks", "optimizedblocks")
 # Byte length and SHA-256 of the complete compact response, including checksums.
 EXPECTED = {
     (73, "ascii"): (
@@ -60,15 +61,24 @@ def file_hash(path):
     return digest.hexdigest()
 
 
-def check_build(directory, boundary):
+def manifest_names(count, boundary, pgo):
+    if boundary and pgo:
+        raise ValueError("Select only one of --boundary and --pgo")
+    if pgo:
+        return ("Cargo.lock", *PGO)
+    names = ("Cargo.lock", *VARIANTS)
+    if boundary or count == len(names) + 1:
+        return (*names, "bound")
+    return names
+
+
+def check_build(directory, boundary, pgo=False):
     """Reject incomplete, mixed or modified outputs from a trusted local build."""
     manifest = directory / "SHA256SUMS"
     if manifest.is_symlink() or not manifest.is_file():
         raise ValueError("Expected a regular SHA256SUMS file from build.sh")
     lines = manifest.read_text(encoding="ascii").splitlines()
-    names = ("Cargo.lock", *VARIANTS)
-    if boundary or len(lines) == len(names) + 1:
-        names += ("bound",)
+    names = manifest_names(len(lines), boundary, pgo)
     if len(lines) != len(names):
         raise ValueError("Expected SHA256SUMS from build.sh for the selected suite")
     for name, line in zip(names, lines, strict=True):
@@ -96,17 +106,20 @@ def fixture(path, n, lang):
     worker.write_text(source, encoding="utf-8")
 
 
-def verify(port, expected):
+def verify(port, expected, path="/large.php", body=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
-        c.request("GET", "/large.php")
+        if body is None:
+            c.request("GET", path)
+        else:
+            c.request("POST", path, body, {"Content-Type": "application/json"})
         response = c.getresponse()
         body = response.read()
         if (
             response.status != 200
             or (len(body), hashlib.sha256(body).hexdigest()) != expected
         ):
-            raise RuntimeError("Unexpected status or body for /large.php")
+            raise RuntimeError(f"Unexpected status or body for {path}")
     finally:
         c.close()
 
@@ -136,7 +149,7 @@ async def stop(process):
 
 
 @asynccontextmanager
-async def server(binary, cpu, directory, expected):
+async def server(binary, cpu, directory, expected, probe="/large.php"):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -158,14 +171,14 @@ async def server(binary, cpu, directory, expected):
                 if process.returncode is not None:
                     raise RuntimeError(f"{binary} exited. See {log.name}")
                 try:
-                    verify(port, expected)
+                    verify(port, expected, probe)
                     break
                 except ConnectionRefusedError:
                     await asyncio.sleep(0.05)
             else:
                 raise RuntimeError(f"{binary} did not become ready")
             yield port
-            verify(port, expected)
+            verify(port, expected, probe)
         finally:
             await stop(process)
 
@@ -179,7 +192,7 @@ def metrics(result, size, dest):
     return m["rps"], result["latencyPercentiles"]["p99"] * 1000
 
 
-async def load(cpu, port, concurrency, seconds, size, dest=None):
+async def run_oha(cpu, port, path, options, timeout):
     process = await asyncio.create_subprocess_exec(
         tool("taskset"),
         "-c",
@@ -189,30 +202,44 @@ async def load(cpu, port, concurrency, seconds, size, dest=None):
         "-w",
         "-t",
         "15s",
-        "-c",
-        str(concurrency),
-        "-z",
-        f"{seconds}s",
+        *options,
         "--output-format",
         "json",
-        f"http://127.0.0.1:{port}/large.php",
+        f"http://127.0.0.1:{port}{path}",
         stdout=asyncio.subprocess.PIPE,
     )
     try:
-        data, _ = await asyncio.wait_for(process.communicate(), timeout=seconds + 30)
+        data, _ = await asyncio.wait_for(process.communicate(), timeout=timeout)
     finally:
         await stop(process)
     if process.returncode:
         raise RuntimeError(f"oha exited with status {process.returncode}")
+    return data
+
+
+async def load(cpu, port, concurrency, seconds, size, dest=None):
+    options = ["-c", str(concurrency), "-z", f"{seconds}s"]
+    data = await run_oha(cpu, port, "/large.php", options, seconds + 30)
     if dest:
         dest.write_bytes(data)
     return metrics(json.loads(data), size, dest)
 
 
+def comparisons(variants):
+    if variants == PGO:
+        return (
+            ("stock", "optimized"),
+            ("blocks", "optimizedblocks"),
+            ("stock", "blocks"),
+            ("optimized", "optimizedblocks"),
+            ("stock", "optimizedblocks"),
+        )
+    return [("blocks" if mode == "bound" else "stock", mode) for mode in variants[1:]]
+
+
 def summarize(results, cases, variants):
     for n, lang in cases:
-        for mode in variants[1:]:
-            base = "blocks" if mode == "bound" else "stock"
+        for base, mode in comparisons(variants):
             pairs = list(
                 zip(results[n, lang, base], results[n, lang, mode], strict=True)
             )
@@ -224,8 +251,18 @@ def summarize(results, cases, variants):
             )
 
 
+def orders(variants):
+    if variants != PGO:
+        yield from permutations(variants)
+        return
+    # Two Williams squares. Each ordered adjacent pair occurs twice.
+    for indices in ((0, 1, 3, 2), (0, 3, 1, 2)):
+        for shift in range(4):
+            yield tuple(variants[(index + shift) % 4] for index in indices)
+
+
 def schedule(variants, cases, smoke):
-    for i, order in enumerate(permutations(variants), 1):
+    for i, order in enumerate(orders(variants), 1):
         for n, lang in cases if i % 2 else reversed(cases):
             for mode in order:
                 yield i, n, lang, mode
@@ -240,8 +277,8 @@ async def trial(binary, folder, app, client, n, expected, dest, smoke):
         return await load(client, port, 100, 1 if smoke else seconds, expected[0], dest)
 
 
-async def run(bins, smoke, boundary):
-    check_build(bins, boundary)
+async def run(bins, smoke, boundary, pgo=False):
+    check_build(bins, boundary, pgo)
     cpus = sorted(os.sched_getaffinity(0))
     app, client = cpus[0], cpus[min(1, len(cpus) - 1)]
     out = Path(tempfile.mkdtemp(prefix="results-", dir=bins))
@@ -252,7 +289,7 @@ async def run(bins, smoke, boundary):
     for n, lang in cases:
         fixture(out / f"{n}_{lang}", n, lang)
 
-    variants = BOUNDARY if boundary else VARIANTS
+    variants = PGO if pgo else (BOUNDARY if boundary else VARIANTS)
     results = {}
     for i, n, lang, mode in schedule(variants, cases, smoke):
         dest = out / f"{i}_{n}_{lang}_{mode}.json"
@@ -273,10 +310,18 @@ if __name__ == "__main__":
     parser.add_argument(
         "--smoke", action="store_true", help="short functional check only"
     )
-    parser.add_argument(
+    suite = parser.add_mutually_exclusive_group()
+    suite.add_argument(
+        "--pgo",
+        action="store_true",
+        help="compare PGO with and without the JSON patches",
+    )
+    suite.add_argument(
         "--boundary",
         action="store_true",
         help="compare stock, blocks and bound around 16 KiB",
     )
     args = parser.parse_args()
-    asyncio.run(run(args.binaries.resolve(strict=True), args.smoke, args.boundary))
+    asyncio.run(
+        run(args.binaries.resolve(strict=True), args.smoke, args.boundary, args.pgo)
+    )
