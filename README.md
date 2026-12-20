@@ -1,5 +1,7 @@
 # raddy-php-benchmark
 
+[English](README.en.md)
+
 Raddy に Rust 製の PHP ランタイムを組み込んだ構成を、単体サーバーや FrankenPHP と比較します。既定では 9 イメージから 14 構成を起動し、7 シナリオを計測します。
 
 ## 比較対象
