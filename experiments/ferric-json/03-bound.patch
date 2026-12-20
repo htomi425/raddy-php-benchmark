@@ -1,0 +1,129 @@
+--- a/crates/php-json/src/plain.rs
++++ b/crates/php-json/src/plain.rs
+@@ -71,6 +71,58 @@
+     false
+ }
+
++// A second proof for lists just above the cutoff. Only inspect short arrays,
++// at most two levels down and at most 1,536 values across all rows. Include
++// punctuation and keys that a successful plain encoding must actually emit.
++// Count unknown values as one byte. An unsupported value already requires
++// the full encoder, and we never inspect references or object properties.
++fn minimum_value_len(v: &Value, depth: u8, budget: &mut usize) -> usize {
++    if *budget == 0 {
++        return 1;
++    }
++    *budget -= 1;
++    match v.kind() {
++        Kind::Str(s) => s.as_bytes().len().saturating_add(2),
++        Kind::Array(row) if depth > 0 && row.len() <= 16 => {
++            let keys = !row.is_list();
++            // Opening and closing delimiters with a comma between entries.
++            let mut bytes = 2 + row.len().saturating_sub(1);
++            for (key, val) in row {
++                if keys {
++                    let k = match key.kind() {
++                        KeyRef::Str(k) => k.as_bytes().len(),
++                        KeyRef::Int(_) => 1,
++                    };
++                    bytes = bytes.saturating_add(k).saturating_add(3);
++                }
++                bytes = bytes.saturating_add(minimum_value_len(val, depth - 1, budget));
++                if *budget == 0 {
++                    break;
++                }
++            }
++            bytes
++        }
++        _ => 1,
++    }
++}
++
++fn records_exceed_room(a: &ZArray, done: usize, mut room: usize) -> bool {
++    let mut budget = 1536;
++    for value in a.values().skip(done).take(128) {
++        // done > 0. Each remaining value needs a preceding comma, but the
++        // enclosing closing ']' comes after the final length checkpoint.
++        let bytes = minimum_value_len(value, 2, &mut budget).saturating_add(1);
++        let Some(left) = room.checked_sub(bytes) else {
++            return true;
++        };
++        room = left;
++        if budget == 0 {
++            break;
++        }
++    }
++    false
++}
++
+ struct Plain<'b> {
+     buf: &'b mut ZStrBuilder,
+     flags: i64,
+@@ -180,7 +232,9 @@
+                         let width = self.buf.len() - sample;
+                         let room = MAX_OUTPUT - self.buf.len();
+                         if remaining.saturating_mul(width) > 4 * room {
+-                            if strings_exceed_room(a, i + 1, room) {
++                            if strings_exceed_room(a, i + 1, room)
++                                || records_exceed_room(a, i + 1, room)
++                            {
+                                 return false;
+                             }
+                             predict = false;
+@@ -462,4 +516,55 @@
+             }
+         }
+     }
+-}
++
++    #[test]
++    fn structural_lower_bound_is_conservative() {
++        for k in [0, 1, 2, 7, 15, 16, 17, 64] {
++            let v = array_of(
++                (0..k)
++                    .map(|i| {
++                        let key = match i % 3 {
++                            0 => ArrayKey::Str(ZStr::from("\n\"")),
++                            1 => ArrayKey::Int(-1),
++                            _ => ArrayKey::Int(i),
++                        };
++                        (key, s("日本語/😀"))
++                    })
++                    .collect(),
++            );
++            let list = array_of((0..k).map(|i| (ArrayKey::Int(i), v.clone())).collect());
++            for flags in [0, UNESCAPED_UNICODE, PLAIN_FLAGS] {
++                let actual = full(&list, flags, DEFAULT_DEPTH).unwrap().len();
++                for mut budget in [0, 1, 2, 10, 128, 1536] {
++                    assert!(minimum_value_len(&list, 2, &mut budget) <= actual);
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn structural_lower_bound_preserves_small_returns_and_proves_wide_rows() {
++        let tags = array_of((0..4).map(|i| (ArrayKey::Int(i), s("text"))).collect());
++        let row = array_of(vec![
++            (ArrayKey::Str(ZStr::from("key")), s(&"a".repeat(155))),
++            (ArrayKey::Str(ZStr::from("tags")), tags),
++        ]);
++        let mut saw_both = (false, false);
++        for n in 72..=85 {
++            let v = array_of((0..n).map(|i| (ArrayKey::Int(i), row.clone())).collect());
++            let out = full(&v, UNESCAPED_UNICODE, DEFAULT_DEPTH).unwrap();
++            let mut buf = ZStrBuilder::new();
++            let ok = encode_plain(&mut buf, &v, UNESCAPED_UNICODE, DEFAULT_DEPTH, -1);
++            if out.len() <= MAX_OUTPUT {
++                assert!(ok);
++                assert_eq!(buf.as_bytes(), out.as_slice());
++                saw_both.0 = true;
++            } else {
++                assert!(!ok);
++                assert!(buf.len() < 4000);
++                saw_both.1 = true;
++            }
++        }
++        assert_eq!(saw_both, (true, true));
++    }
++}

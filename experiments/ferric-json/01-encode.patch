@@ -1,0 +1,223 @@
+--- a/crates/php-ext-json/src/lib.rs
++++ b/crates/php-ext-json/src/lib.rs
+@@ -146,8 +146,15 @@
+
+ fn json_encode(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+     let value = a.at(0);
+-    check_value_utf8(&value, &mut [0; UTF8_PREPASS_MAX_DEPTH], 0);
+     let flags = if a.has(1) { a.int(1) } else { 0 };
++    // The UTF-8 escape table can validate unmarked strings lazily as part
++    // of encoding. Leave the prepass unchanged for the other flag sets.
++    if flags & php_json::flags::UNESCAPED_UNICODE == 0
++        || flags & (php_json::flags::HEX_TAG | php_json::flags::HEX_AMP | php_json::flags::HEX_APOS)
++            != 0
++    {
++        check_value_utf8(&value, &mut [0; UTF8_PREPASS_MAX_DEPTH], 0);
++    }
+     let depth = if a.has(2) {
+         a.int(2)
+     } else {
+--- a/crates/php-json/src/plain.rs
++++ b/crates/php-json/src/plain.rs
+@@ -41,6 +41,36 @@
+ /// which checks `memory_limit` as the buffer grows.
+ const MAX_OUTPUT: usize = 16 * 1024;
+
++// For the flags handled by the plain encoder, encoding a string can
++// never take fewer bytes than its unescaped input. Count only a bounded
++// subset of future string values, excluding punctuation, keys and scalars.
++// Never follow references or call object methods. A false result means
++// 'insufficient evidence', so keep using the existing encoder.
++fn strings_exceed_room(a: &ZArray, done: usize, mut room: usize) -> bool {
++    for value in a.values().skip(done).take(128) {
++        match value.kind() {
++            Kind::Str(s) => {
++                let Some(left) = room.checked_sub(s.as_bytes().len()) else {
++                    return true;
++                };
++                room = left;
++            }
++            Kind::Array(row) => {
++                for field in row.values().take(16) {
++                    if let Kind::Str(s) = field.kind() {
++                        let Some(left) = room.checked_sub(s.as_bytes().len()) else {
++                            return true;
++                        };
++                        room = left;
++                    }
++                }
++            }
++            _ => {}
++        }
++    }
++    false
++}
++
+ struct Plain<'b> {
+     buf: &'b mut ZStrBuilder,
+     flags: i64,
+@@ -130,12 +160,32 @@
+                 }
+             }
+         } else {
+-            for data in a.values() {
++            // The estimate only decides when to check the lower
++            // bound. It cannot alone redirect a response to the full encoder.
++            let mut predict = a.len() >= 32;
++            let mut sample = self.buf.len();
++            for (i, data) in a.values().enumerate() {
+                 if !std::mem::take(&mut first) {
+                     self.buf.push(b',');
+                 }
+                 if !self.value(data, level) || self.buf.len() > MAX_OUTPUT {
+                     return false;
++                }
++                if predict {
++                    // Project four recent items at two early checkpoints.
++                    if i == 11 {
++                        sample = self.buf.len();
++                    } else if i == 3 || i == 15 {
++                        let remaining = a.len() - (i + 1);
++                        let width = self.buf.len() - sample;
++                        let room = MAX_OUTPUT - self.buf.len();
++                        if remaining.saturating_mul(width) > 4 * room {
++                            if strings_exceed_room(a, i + 1, room) {
++                                return false;
++                            }
++                            predict = false;
++                        }
++                    }
+                 }
+             }
+         }
+@@ -319,4 +369,61 @@
+         assert!(encode_plain(&mut buf, &Value::Str(z.clone()), 0, 512, -1));
+         assert!(z.is_valid_utf8());
+     }
+-}
++
++    #[test]
++    fn early_exit_requires_enough_string_bytes() {
++        // A large prefix alone is not sufficient to abandon a small list.
++        let v = array_of(
++            (0..128)
++                .map(|i| {
++                    let text = if i < 4 {
++                        "a".repeat(512)
++                    } else {
++                        String::new()
++                    };
++                    (ArrayKey::Int(i), s(&text))
++                })
++                .collect(),
++        );
++        let out = plain(&v, UNESCAPED_UNICODE, DEFAULT_DEPTH);
++        assert!(out.is_some());
++        assert_eq!(out, full(&v, UNESCAPED_UNICODE, DEFAULT_DEPTH));
++
++        // A list of wide records is guaranteed not to fit after four rows.
++        let row = array_of(vec![(
++            ArrayKey::Str(ZStr::from("text")),
++            s(&"z".repeat(256)),
++        )]);
++        let v = array_of((0..128).map(|i| (ArrayKey::Int(i), row.clone())).collect());
++        let mut buf = ZStrBuilder::new();
++        assert!(!encode_plain(
++            &mut buf,
++            &v,
++            UNESCAPED_UNICODE,
++            DEFAULT_DEPTH,
++            -1
++        ));
++        assert!(buf.len() < 1200);
++        assert!(full(&v, UNESCAPED_UNICODE, DEFAULT_DEPTH).unwrap().len() > MAX_OUTPUT);
++    }
++
++    #[test]
++    fn checkpoint_precedes_the_closing_bracket() {
++        for n in 16382..=16388 {
++            let v = array_of(
++                (0..64)
++                    .map(|i| {
++                        let width = if i == 0 { 253 + n - 16385 } else { 253 };
++                        (ArrayKey::Int(i), s(&"z".repeat(width)))
++                    })
++                    .collect(),
++            );
++            let expected = full(&v, UNESCAPED_UNICODE, DEFAULT_DEPTH).unwrap();
++            assert_eq!(expected.len(), n);
++            assert_eq!(
++                plain(&v, UNESCAPED_UNICODE, DEFAULT_DEPTH),
++                (n <= MAX_OUTPUT + 1).then_some(expected)
++            );
++        }
++    }
++}
+--- a/crates/php-json/src/encode.rs
++++ b/crates/php-json/src/encode.rs
+@@ -92,6 +92,23 @@
+     }
+     t
+ };
++
++// Only validate here when select_esc_table can use a validated string.
++// Never trust an unmarked string without checking its bytes first.
++#[inline]
++fn ready_for_encoding(s: &php_runtime::ZStr, options: i64) -> bool {
++    if s.is_valid_utf8() {
++        return true;
++    }
++    if options & UNESCAPED_UNICODE != 0
++        && options & (HEX_TAG | HEX_AMP | HEX_APOS) == 0
++        && std::str::from_utf8(s.as_bytes()).is_ok()
++    {
++        s.mark_valid_utf8();
++        return true;
++    }
++    false
++}
+
+ #[inline(always)]
+ fn select_esc_table(options: i64, valid_utf8: bool) -> &'static [bool; 256] {
+@@ -300,7 +317,12 @@
+                 }
+             }
+             Kind::Str(s) => {
+-                return self.escape_string_with(buf, s.as_bytes(), options, s.is_valid_utf8())
++                return self.escape_string_with(
++                    buf,
++                    s.as_bytes(),
++                    options,
++                    ready_for_encoding(s, options),
++                )
+             }
+             Kind::Object(o) => {
+                 if self.host.is_json_serializable(o) {
+@@ -502,7 +524,12 @@
+                         if is_object && kb.first() == Some(&0) {
+                             continue;
+                         }
+-                        if !self.escape_string_with(buf, kb, key_opts, k.is_valid_utf8())? {
++                        if !self.escape_string_with(
++                            buf,
++                            kb,
++                            key_opts,
++                            ready_for_encoding(k, key_opts),
++                        )? {
+                             if !partial {
+                                 return Ok(None);
+                             }
+@@ -563,7 +590,12 @@
+                     }
+                     self.pretty_char(buf, options, b'\n')?;
+                     self.pretty_indent(buf, options)?;
+-                    if !self.escape_string_with(buf, kb, key_opts, k.is_valid_utf8())? {
++                    if !self.escape_string_with(
++                        buf,
++                        kb,
++                        key_opts,
++                        ready_for_encoding(k, key_opts),
++                    )? {
+                         if !partial {
+                             return Ok(None);
+                         }
