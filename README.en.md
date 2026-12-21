@@ -16,6 +16,13 @@ Benchmarks Raddy embedded with Rust PHP runtimes against standalone servers and 
 
 `{glibc,musl}` represents two tags each. Worker mode is toggled via startup configuration on the same image. See the [benchmark script](run_bench_and_report.sh) for exact constraints and scenarios.
 
+### Published Container Images
+
+Prebuilt images are published to the following registries:
+
+- GHCR: `ghcr.io/htomi425/raddy-php:<tag>` ([GitHub Container Registry](https://github.com/htomi425/raddy-php-benchmark/pkgs/container/raddy-php))
+- Docker Hub: `htomi425/raddy-php:<tag>` ([Docker Hub](https://hub.docker.com/r/htomi425/raddy-php))
+
 ## Viewing Benchmark Results
 
 The latest full-suite results are kept as a single set in **`results/`** and can be viewed directly without signing in. Raw data and previous runs are available in GitHub Actions **Artifacts**.

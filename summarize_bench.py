@@ -75,6 +75,8 @@ def render_host_info(results_dir: Path) -> str:
     if run_label:
         lines.append(f"| CI Run | {run_label} |")
     lines.append("")
+    lines.append("実行時のイメージ識別子・`platform`・`repo_digests` は [images.tsv](images.tsv) を参照してください。")
+    lines.append("")
     return "\n".join(lines)
 
 def _format_rps(metrics, best):
@@ -174,7 +176,7 @@ def render_resource_table(results_dir: Path) -> str:
     lines = [
         "## 8. リソース効率・起動速度比較（cgroup v2 計測）",
         "",
-        "| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |",
+        "| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間（7シナリオ合計） | スロットリング |",
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for tag, label in TAGS:

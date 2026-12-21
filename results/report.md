@@ -12,6 +12,8 @@
 | Raddy + buzzs Worker × musl の設定 | `threads=4` / `queue=512` |
 | CI Run | #68 (`32ca46a`) |
 
+実行時のイメージ識別子・`platform`・`repo_digests` は [images.tsv](images.tsv) を参照してください。
+
 HTTP 200/s は HTTP 200 件数 ÷ 実測秒数。非200・エラー・打切がある行は順位と比率から除外。遅延は oha の全応答集計。
 
 ## 1. CPU & JSON 処理性能 (`/index.php`, c=100)
@@ -171,7 +173,7 @@ HTTP 200/s は HTTP 200 件数 ÷ 実測秒数。非200・エラー・打切が�
 
 ## 8. リソース効率・起動速度比較（cgroup v2 計測）
 
-| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |
+| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間（7シナリオ合計） | スロットリング |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | FrankenPHP 公式 (Go + C / glibc) | 202.6 MiB | 8,439 ms | 24.4 MiB | 61.6 MiB | 248.56 s | 38.7 ms |
 | FrankenPHP 公式 Worker (Go + C / glibc) | 202.6 MiB | 891 ms | 26.7 MiB | 57.8 MiB | 251.96 s | 15.0 ms |
