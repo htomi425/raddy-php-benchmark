@@ -92,7 +92,7 @@ def _format_ratio(tag, comparable):
     if tag == BASELINE_TAG:
         return "1.00× (基準)"
     ratio = comparable[tag] / comparable[BASELINE_TAG]
-    return f"{ratio:.2f}×" if ratio >= 1.0 else f"{ratio * 100:.1f}%"
+    return f"{ratio:.2f}×"
 
 
 def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
