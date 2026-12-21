@@ -18,17 +18,25 @@ Raddy に Rust 製の PHP ランタイムを組み込んだ構成を、単体サ
 
 ## 計測結果の確認
 
-1. [イメージのビルド](.github/workflows/build-and-push.yml) に成功すると、[ベンチマーク](.github/workflows/benchmark.yml) が実行されます。手動実行ではタグやシナリオを絞れます。
-2. [Actions の実行一覧](https://github.com/htomi425/raddy-php-benchmark/actions/workflows/benchmark.yml) で対象の実行を開くと、Summary にレポートが表示されます。Artifacts の `benchmark-results` にレポート、グラフ、oha の JSON、cgroup や MySQL の計測値が入ります。
-3. 実行間のイメージを比較するには、成果物の `images.tsv` で `platform` と `image_id` を確認します。アプリと MySQL は実際のコンテナのイメージ、oha は終了時点でローカルにある Compose 指定のイメージです。取得できなかった行は警告を出して省略します。ローカルビルドでは `repo_digests` が空になることがあります。
+最新の結果は **`results/`** に 1 セットのみ保持しており、ゲストを含め誰でもそのまま閲覧できます。生データや過去の実行は GitHub Actions の **Artifacts** にあります。
 
-GitHub CLI で実行 ID を指定して取得する例です。実行 ID は Actions の URL の `/runs/` の後にある数字です。
+- [results/report.md](results/report.md) — 最新フルスイートの計測レポート
+- [results/benchmark_charts.png](results/benchmark_charts.png) — 比較グラフ
+- [results/images.tsv](results/images.tsv) — 実行時のイメージ識別子（`platform`、`image_id`、`repo_digests`）
+- [results/host_info.json](results/host_info.json) — 実行ホスト環境と Raddy Worker 設定
+
+### 自動更新と詳細データ（Artifacts）
+
+1. [イメージのビルド](.github/workflows/build-and-push.yml) に成功すると、[ベンチマーク](.github/workflows/benchmark.yml) が実行されます。手動実行ではタグやシナリオを絞れます。
+2. `main` でのフルスイート完了時、`publish-results` ジョブが rolling branch（`chore/update-benchmark-results`）へ上記 4 ファイルを反映し、`main` 向けの PR を作成・更新します。ルールセットを維持するため、ブランチへ直接 push はしません。
+3. 各シナリオの生 `oha` JSON・cgroup 統計・MySQL 計測値などの詳細データや、過去・絞り込み実行の結果は [Actions の実行一覧](https://github.com/htomi425/raddy-php-benchmark/actions/workflows/benchmark.yml) から該当実行を開き、Summary または Artifacts の `benchmark-results` を確認してください。
+4. 実行間のイメージ比較には `images.tsv` の `platform` と `image_id` を使います。アプリと MySQL は実際のコンテナのイメージ、oha は終了時点でローカルにある Compose 指定のイメージです。取得できなかった行は警告を出して省略します。ローカルビルドでは `repo_digests` が空になることがあります。
+
+GitHub CLI で実行 ID を指定して Artifacts を取得する例です。実行 ID は Actions の URL の `/runs/` の後にある数字です。
 
 ```bash
 gh run download "$RUN_ID" --name benchmark-results --dir "bench-$RUN_ID"
 ```
-
-計測ジョブはブランチへ直接 push しません。リポジトリの `results/` は過去のスナップショットです。更新する場合は実行番号と対象条件を確認し、取得した `report.md` と `benchmark_charts.png` を PR で反映してください。
 
 ### HTTP 200 の比較条件
 
