@@ -1,6 +1,6 @@
 {
-  "timestamp_utc": "2026-12-20T22:10:17Z",
-  "cpu_model": "AMD EPYC 7763 64-Core Processor",
+  "timestamp_utc": "2026-12-21T00:50:51Z",
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor",
   "logical_cores": 4,
   "arch": "x86_64",
   "kernel": "7.0.0-1024-azure",
@@ -8,12 +8,12 @@
   "cpuset_app": "0,1",
   "cpuset_mysql": "2",
   "cpuset_bench": "3",
-  "cpu_bench_sha256_ms": 162.68,
-  "runner_name": "GitHub Actions 1000003543",
+  "cpu_bench_sha256_ms": 145.11,
+  "runner_name": "GitHub Actions 1000003586",
   "runner_os": "Linux",
-  "github_run_id": "50686608251",
-  "github_run_number": "68",
-  "github_sha": "32ca46a",
+  "github_run_id": "50703430456",
+  "github_run_number": "70",
+  "github_sha": "8a978b5",
   "raddy_worker_settings": {
     "raddy-buzzs-worker-glibc": {
       "threads": 4,
