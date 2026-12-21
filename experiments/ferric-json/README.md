@@ -9,6 +9,8 @@
 | `blocks` | さらに `02-blocks.patch` を適用し、長い文字列のエスケープ候補を 32 バイトずつ調べる |
 | `bound`（任意） | `blocks` に `03-bound.patch` を足し、配列のキー・区切り・入れ子を含む最小バイト数を調べる |
 
+ここでの `stock` は FerricPHP の JSON 変換が未変更という意味です。Raddy への組み込み部分は、ビルド時のチェックアウトにある `raddy-php-embed` を全版で使います。たとえば [#13](https://github.com/htomi425/raddy-php-benchmark/pull/13) の取り込み後は `stock` にも CGI ヘッダーの探索変更が入ります。別のコミットで測った `stock` 同士を同じ基準として扱わず、同じビルド一式の中で比較してください。
+
 ## 実行方法
 
 Linux の glibc、x86-64-v3 対応 CPU、Rust の nightly-2026-11-25、Git、GNU coreutils・sed・binutils、C/C++ のビルド環境、CMake、pkg-config、OpenSSL・Oniguruma の開発ファイルが必要です。測定には Python 3.10 以上、taskset と oha 1.17.0 を使います。リポジトリ直下で実行してください。
@@ -61,12 +63,27 @@ python3 -B "$exp/bench.py" "$out" --pgo --smoke
 python3 -B "$exp/bench.py" "$out" --pgo
 ```
 
+PGO の学習からやり直すときは、リポジトリのコミットとツールチェーンをそろえ、最初の出力先にある `Cargo.lock` を渡します。下記は先ほどの `$out` を残したまま、別の出力先で再実行する例です。学習に使った件数と応答の記録も比較します。
+
+```bash
+out2="$(mktemp -d)/build"
+CARGO_BUILD_JOBS=2 bash "$exp/build.sh" --pgo "$out2" "$out/Cargo.lock"
+(cd "$out2" && sha256sum -c SHA256SUMS)
+cmp "$out/Cargo.lock" "$out2/Cargo.lock"
+cmp "$out/gen.train.json" "$out2/gen.train.json"
+cmp "$out/genblocks.train.json" "$out2/genblocks.train.json"
+python3 -B "$exp/bench.py" "$out2" --pgo --smoke
+python3 -B "$exp/bench.py" "$out2" --pgo
+```
+
 | JSON 変換 | PGO なし | 学習専用 | PGO あり |
 | --- | --- | --- | --- |
 | 標準 | `stock` | `gen` | `optimized` |
 | 01＋02 | `blocks` | `genblocks` | `optimizedblocks` |
 
-- 同じ Cargo.lock とターゲットで 6 回ビルドします。ビルド時から Python、oha、taskset が必要です。時間とディスク容量に余裕のある環境を使ってください。出力先に新しく用意した Cargo の作業領域はビルドごとに解放し、実行ファイル・学習記録・プロファイルは残します。
+- 同じ Cargo.lock とターゲットで 6 回ビルドします。ビルド時から Python、oha、taskset が必要です。出力先に新しく用意した Cargo の作業領域はビルドごとに解放し、実行ファイル・学習記録・プロファイルは残します。
+- 学習用バイナリのリンク時には、すでに作ったバイナリとプロファイルに加えて、大きな一時ファイルも置きます。検証時は学習用のビルド 1 回で `cargo clean` が約 830 MiB の削除を報告しました。ツールチェーンや Cargo のキャッシュとは別に、出力先に 2 GiB 以上の空きを見込むと余裕を取れます。必要量は環境で変わります。
+- 上の `mktemp -d` は一時ディレクトリを使います。メモリ上のファイルシステム（tmpfs）では、ビルド用ファイルもコンパイラと同じメモリ枠を消費する場合があります。検証時はほかの成果物を tmpfs に残した状態で 8 GiB のメモリ上限に達し、コンパイラが終了しました。必要に応じて `mktemp` の実行前に `TMPDIR` を空き容量のあるディスク上のディレクトリに設定してください。
 - 学習はソート 7,500 件、注文の POST 7,500 件、商品一覧の 4 サイズで合計 12,000 件です。各処理の前後に HTTP ステータスと本文ハッシュを検査し、送信件数と総受信量を照合します。`gen.train.json` と `genblocks.train.json` の内容を一致させます。実行頻度にはスケジューリングなどの違いがあるためプロファイルのバイナリは毎回変わり得ます。
 - 標準と 01＋02 に対して別々のプロファイルを作り、コンパイラと同じツールチェーンの llvm-profdata を使います。学習用バイナリは性能比較に含めません。4 本の評価用バイナリには `--target x86_64-unknown-linux-gnu` を共通で指定します。通常の実験とは別に、同じ PGO 用出力先の中で比較してください。
 - 測定は既定と同じ英数・日本語の 73 件と 300 件です。4 本 × 4 条件 × 8 巡で合計 128 試行。各条件で各版が 1〜4 番目にそれぞれ 2 回、順序を区別した隣接ペアもそれぞれ 2 回現れます。PGO の効果は `optimized` 対 `stock` と `optimizedblocks` 対 `blocks`、両方の効果は `optimizedblocks` 対 `stock` で確認できます。
