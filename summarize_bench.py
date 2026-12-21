@@ -3,6 +3,7 @@ import json
 import sys
 from pathlib import Path
 
+from mysql_storage import report_rows
 from oha_metrics import load_case
 from raddy_worker_settings import WORKER_TAGS, explicit_pool
 
@@ -66,6 +67,7 @@ def render_host_info(results_dir: Path) -> str:
         f"| cpuset 割り当て | APP: `{info.get('cpuset_app', '-')}` / MYSQL: `{info.get('cpuset_mysql', '-')}` / BENCH: `{info.get('cpuset_bench', '-')}` |",
         f"| 単一コア基準 (SHA-256) | {info.get('cpu_bench_sha256_ms', '-')} ms |",
     ]
+    lines.extend(report_rows(info.get("mysql_storage")))
     pools = info.get("raddy_worker_settings")
     if isinstance(pools, dict):
         for tag, label in TAGS:

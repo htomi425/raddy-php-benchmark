@@ -348,6 +348,16 @@ for TAG in "${TAGS[@]}"; do
   docker compose stop app && docker compose rm -f app
 done
 
+# Read the running container after all timings. Do not infer the backing
+# filesystem from a Compose file or from the number of fsync calls.
+if ! storage="$(docker compose exec -T mysql sh -ec '
+    MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" --batch --skip-column-names \
+      -e "SELECT @@GLOBAL.datadir, @@GLOBAL.innodb_flush_log_at_trx_commit, @@GLOBAL.sync_binlog, @@GLOBAL.log_bin"
+    stat -f -c "%T %S %b" /var/lib/mysql
+  ')" || ! python3 -B mysql_storage.py "${RESULTS_DIR}/host_info.json" <<< "$storage"; then
+  echo "WARNING: Could not record MySQL storage settings" >&2
+fi
+
 record_image mysql container bench-mysql
 # oha is run with --rm. Record the local image reference separately from observed container IDs.
 if bench_image="$(docker compose --profile bench config --format json | \
