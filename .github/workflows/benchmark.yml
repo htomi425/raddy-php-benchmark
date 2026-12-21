@@ -74,3 +74,69 @@ jobs:
 
       - name: Show benchmark report in the run summary
         run: cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+
+  publish-results:
+    needs: benchmark
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.target_tags == '' && inputs.scenarios == '')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download benchmark artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: benchmark-results
+          path: downloaded-results
+
+      - name: Prepare published summary files on update branch
+        id: update
+        env:
+          BRANCH_NAME: chore/update-benchmark-results
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          for f in report.md benchmark_charts.png images.tsv host_info.json; do
+            if [ -f "downloaded-results/${f}" ]; then
+              cp "downloaded-results/${f}" "results/${f}"
+            fi
+          done
+
+          if git diff --quiet -- results/ && [ -z "$(git ls-files --others --exclude-standard results/)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH_NAME}"
+          git add results/
+          git commit -m "chore(results): update benchmark results (run #${RUN_NUMBER})"
+          git push --force-with-lease origin "${BRANCH_NAME}" || git push --force origin "${BRANCH_NAME}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update pull request for results
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH_NAME: chore/update-benchmark-results
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TITLE="chore(results): update latest benchmark results (Run #${RUN_NUMBER})"
+          BODY="Updates published files in \`results/\` (\`report.md\`, \`benchmark_charts.png\`, \`images.tsv\`, \`host_info.json\`) from CI [Run #${RUN_NUMBER}](${RUN_URL}). Raw per-scenario JSON/TXT logs remain in the Actions artifact only."
+          EXISTING=$(gh pr list --base main --head "${BRANCH_NAME}" --state open --json number --jq '.[0].number // empty')
+          if [ -n "${EXISTING}" ]; then
+            gh pr edit "${EXISTING}" --title "${TITLE}" --body "${BODY}"
+          else
+            gh pr create --base main --head "${BRANCH_NAME}" --title "${TITLE}" --body "${BODY}"
+          fi

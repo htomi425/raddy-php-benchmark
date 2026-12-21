@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - 'results/**'
       - 'README.md'
+      - 'README.en.md'
+      - 'experiments/**'
       - 'handoffs/**'
   workflow_dispatch:
     inputs:
