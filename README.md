@@ -16,6 +16,13 @@ Raddy に Rust 製の PHP ランタイムを組み込んだ構成を、単体サ
 
 `{glibc,musl}` はそれぞれ 2 タグを表します。Worker は同じイメージの起動設定で切り替えます。条件とシナリオは [計測スクリプト](run_bench_and_report.sh) で確認できます。
 
+### 公開コンテナイメージ
+
+ビルド済みイメージは以下のレジストリで公開しています。
+
+- GHCR: `ghcr.io/htomi425/raddy-php:<tag>`（[GitHub Container Registry](https://github.com/htomi425/raddy-php-benchmark/pkgs/container/raddy-php)）
+- Docker Hub: `htomi425/raddy-php:<tag>`（[Docker Hub](https://hub.docker.com/r/htomi425/raddy-php)）
+
 ## 計測結果の確認
 
 最新の結果は **`results/`** に 1 セットのみ保持しており、ゲストを含め誰でもそのまま閲覧できます。生データや過去の実行は GitHub Actions の **Artifacts** にあります。

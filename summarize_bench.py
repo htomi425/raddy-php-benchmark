@@ -75,6 +75,8 @@ def render_host_info(results_dir: Path) -> str:
     if run_label:
         lines.append(f"| CI Run | {run_label} |")
     lines.append("")
+    lines.append("実行時のイメージ識別子・`platform`・`repo_digests` は [images.tsv](images.tsv) を参照してください。")
+    lines.append("")
     return "\n".join(lines)
 
 def _format_rps(metrics, best):
@@ -92,7 +94,7 @@ def _format_ratio(tag, comparable):
     if tag == BASELINE_TAG:
         return "1.00× (基準)"
     ratio = comparable[tag] / comparable[BASELINE_TAG]
-    return f"{ratio:.2f}×" if ratio >= 1.0 else f"{ratio * 100:.1f}%"
+    return f"{ratio:.2f}×"
 
 
 def render_oha_table(title: str, results_dir: Path, suffix: str) -> str:
@@ -211,7 +213,7 @@ def render_resource_table(results_dir: Path) -> str:
     lines = [
         "## 8. リソース効率・起動速度比較（cgroup v2 計測）",
         "",
-        "| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間 | スロットリング |",
+        "| 構成パターン | イメージサイズ | コールドスタート | アイドルメモリ | ピークメモリ (`memory.peak`) | 総CPU時間（7シナリオ合計） | スロットリング |",
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for tag, label in TAGS:
