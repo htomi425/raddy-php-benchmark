@@ -31,7 +31,39 @@ class DatabaseChangesTests(unittest.TestCase):
 
     def test_changed_rows_per_elapsed_second_and_update(self):
         self.snapshots()
-        self.assertIn("| 20 | 20 | 20 | 7 | 3.5 | 35.0% |", render_db_changes(self.root))
+        report = render_db_changes(self.root)
+        self.assertIn("| 20 | 20 | 20 | 7 | 3.5 | 35.0% |", report)
+        self.assertNotIn("行ロック待ち", report)
+
+    def test_wait_counters_include_measured_zero_and_cumulative_ms(self):
+        self.snapshots()
+        with self.start.open("a") as f:
+            f.write("Innodb_row_lock_waits\t2\nInnodb_row_lock_time\t40\nInnodb_log_waits\t5\n"
+                    "Innodb_buffer_pool_wait_free\t3\nInnodb_data_fsyncs\t100\n")
+        with self.end.open("a") as f:
+            f.write("Innodb_data_fsyncs\t1430\nInnodb_row_lock_time\t65\nInnodb_log_waits\t5\n"
+                    "Innodb_buffer_pool_wait_free\t4\nInnodb_row_lock_waits\t5\n")
+        report = render_db_changes(self.root)
+        self.assertIn("| 3 | 25 | 0 | 1 | 1,330 |", report)
+        self.assertIn("| 20 | 20 | 20 | 7 | 3.5 | 35.0% |", report)
+
+    def test_optional_counter_gaps_do_not_hide_writes(self):
+        self.snapshots()
+        with self.start.open("a") as f:
+            f.write("Innodb_row_lock_waits\t5\nInnodb_row_lock_time\t40\nInnodb_log_waits\t0\n")
+        with self.end.open("a") as f:
+            f.write("Innodb_row_lock_waits\t3\nInnodb_row_lock_time\t?\nInnodb_log_waits\t0\n"
+                    "Innodb_data_fsyncs\t900\n")
+        report = render_db_changes(self.root)
+        self.assertIn("| - | - | 0 | - | - |", report)
+        self.assertIn("| 20 | 20 | 20 | 7 | 3.5 | 35.0% |", report)
+
+    def test_missing_snapshot_is_not_zero_waits(self):
+        self.start.write_text("Innodb_row_lock_waits\t0\nInnodb_log_waits\t0\n")
+        report = render_db_changes(self.root)
+        self.assertIn("行ロック待ち", report)
+        self.assertIn("| 20 | - | - | - | - | - |", report)
+        self.assertIn("Worker (Go + C / glibc) | - | - | - | - | - |", report)
 
     def test_measured_zero(self):
         self.snapshots(changed=0)
