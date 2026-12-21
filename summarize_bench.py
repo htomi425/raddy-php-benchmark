@@ -136,9 +136,41 @@ def _valid_counters(keys, before, after):
     return all(k in before and k in after and after[k] >= before[k] for k in keys)
 
 
+def _render_db_waits(snapshots):
+    keys = (
+        "Innodb_row_lock_waits", "Innodb_row_lock_time", "Innodb_log_waits",
+        "Innodb_buffer_pool_wait_free", "Innodb_data_fsyncs",
+    )
+    if not any(k in before or k in after for _, before, after in snapshots for k in keys):
+        return ""  # Older artifacts only recorded write counts.
+    rows = []
+    for label, before, after in snapshots:
+        values = [
+            f"{after[k] - before[k]:,}" if _valid_counters((k,), before, after) else "-"
+            for k in keys
+        ]
+        rows.append(f"| {label} | {' | '.join(values)} |")
+    return "\n".join([
+        "",
+        "### DB 読み書き中の InnoDB の待ちと同期",
+        "",
+        "| 構成パターン | 行ロック待ち (回) | 行ロック待ち合計 (ms) | ログバッファ待ち (回) | 空きページ待ち (回) | fsync (回) |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: |",
+        *rows,
+        "",
+        (
+            "専用 MySQL の計測前後の差です。取得できない値や減少したカウンターは `-` で示します。"
+            "行ロック待ち時間は全処理の合計です。fsync はバックグラウンド処理を含む回数です。"
+            "これらの集計だけでは個々のリクエストの遅延原因を特定できません。"
+        ),
+        "",
+    ])
+
+
 def render_db_changes(results_dir: Path) -> str:
     keys = ("Com_update", "Com_commit", "Innodb_rows_updated")
     rows = []
+    snapshots = []
     for tag, label in TAGS:
         start = results_dir / f"{tag}_db_rw_before.txt"
         end = results_dir / f"{tag}_db_rw_after.txt"
@@ -148,6 +180,7 @@ def render_db_changes(results_dir: Path) -> str:
         if not m:
             continue
         before, after = parse_counters(start), parse_counters(end)
+        snapshots.append((label, before, after))
         ok = m["ok_200"]
         if not _valid_counters(keys, before, after):
             rows.append(f"| {label} | {ok:,} | - | - | - | - | - |")
@@ -165,12 +198,16 @@ def render_db_changes(results_dir: Path) -> str:
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
         *rows,
         "",
-        "専用 MySQL の `Com_update`、`Com_commit`、`Innodb_rows_updated` の計測前後の差です。"
-        "同じ行を同じ秒に再更新すると `updated_at` が変わらない場合があります。",
-        "他に書き込みがない前提で、全件成功し、HTTP 200・UPDATE・COMMIT が同数で、"
-        "変更行数が UPDATE 数以下のときだけ、変更行数を oha の実測秒数と UPDATE 数でそれぞれ割って表示します。",
+        (
+            "専用 MySQL の `Com_update`、`Com_commit`、`Innodb_rows_updated` の計測前後の差です。"
+            "同じ行を同じ秒に再更新すると `updated_at` が変わらない場合があります。"
+        ),
+        (
+            "他に書き込みがない前提で、全件成功し、HTTP 200・UPDATE・COMMIT が同数で、"
+            "変更行数が UPDATE 数以下のときだけ、変更行数を oha の実測秒数と UPDATE 数でそれぞれ割って表示します。"
+        ),
         "",
-    ])
+    ]) + _render_db_waits(snapshots)
 
 def render_resource_table(results_dir: Path) -> str:
     lines = [

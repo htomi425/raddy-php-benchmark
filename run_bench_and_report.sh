@@ -204,7 +204,11 @@ record_image() {
 # Read outside oha's timed interval. A missing snapshot must not look like zero writes.
 snapshot_db_status() {
   local out="$1"
-  local query="SHOW GLOBAL STATUS WHERE Variable_name IN ('Com_update', 'Com_commit', 'Innodb_rows_updated')"
+  local query="SHOW GLOBAL STATUS WHERE Variable_name IN (
+    'Com_update', 'Com_commit', 'Innodb_rows_updated',
+    'Innodb_row_lock_waits', 'Innodb_row_lock_time', 'Innodb_log_waits',
+    'Innodb_buffer_pool_wait_free', 'Innodb_data_fsyncs'
+  )"
   if ! docker compose exec -T mysql sh -c \
       'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" --batch --skip-column-names -e "$1"' \
       sh "$query" > "$out"; then
