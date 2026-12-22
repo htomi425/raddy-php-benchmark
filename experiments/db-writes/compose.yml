@@ -1,0 +1,19 @@
+# Apply only to a separate Compose project created by compare.py.
+services:
+  mysql:
+    container_name: !reset null
+    # The official image initializes the schema on a socket-only temporary
+    # server. Require TCP so the app cannot race that server's shutdown.
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h127.0.0.1 -u"$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1"']
+    volumes:
+      - ${WRITE_SCHEMA:?}:/docker-entrypoint-initdb.d/init.sql:ro
+  app:
+    container_name: !reset null
+    ports: !reset []
+    ulimits:
+      nofile:
+        soft: ${WRITE_NOFILE:-65535}
+        hard: ${WRITE_NOFILE:-65535}
+    volumes:
+      - ${WRITE_PUBLIC:?}:/var/www/html:ro
