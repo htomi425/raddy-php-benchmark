@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-WORKER_TAGS = ("raddy-buzzs-worker-glibc", "raddy-buzzs-worker-musl")
+WORKER_TAGS = ("raddy-ferric-worker-glibc", "raddy-ferric-worker-musl")
 
 
 def explicit_pool(pool):

@@ -66,12 +66,12 @@ EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
 # 3. FerricPHP (glibc -> distroless/cc-debian12)
-FROM rust:bookworm AS builder-buzzs-glibc
+FROM rust:bookworm AS builder-ferric-glibc
 RUN apt-get update && apt-get install -y --no-install-recommends git pkg-config build-essential libonig-dev \
     && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
-    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml
-WORKDIR /src/buzzs
+RUN git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/ferric \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/ferric/crates/php-sqlite/Cargo.toml
+WORKDIR /src/ferric
 RUN CARGO_PROFILE_RELEASE_LTO=fat \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
     RUSTFLAGS="-C target-cpu=x86-64-v3" \
@@ -82,19 +82,19 @@ RUN CARGO_PROFILE_RELEASE_LTO=fat \
     && ldd /usr/local/bin/php-server | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/ \
     && rm -rf target /src
 
-FROM gcr.io/distroless/cc-debian12 AS buzzs-glibc
-ENV PHP_ENGINE=buzzs
+FROM gcr.io/distroless/cc-debian12 AS ferric-glibc
+ENV PHP_ENGINE=ferric
 ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
-COPY --from=builder-buzzs-glibc /runtime-libs/ /
+COPY --from=builder-ferric-glibc /runtime-libs/ /
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
-COPY --from=builder-buzzs-glibc /usr/local/bin/php-server /usr/local/bin/php-server
+COPY --from=builder-ferric-glibc /usr/local/bin/php-server /usr/local/bin/php-server
 COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
 
 # 4. FerricPHP (musl static -> distroless/static-debian12)
-FROM rust:alpine AS builder-buzzs-musl
+FROM rust:alpine AS builder-ferric-musl
 RUN apk add --no-cache git musl-dev gcc g++ make curl binutils \
     zlib-dev zlib-static openssl-dev openssl-libs-static pcre2-dev \
     && (apk add --no-cache pcre2-static || true)
@@ -105,15 +105,15 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && ./configure --prefix=/opt/onig --disable-shared --enable-static --with-pic \
     && make -j"$(nproc)" && make install \
     && rm -rf /tmp/onig-src
-RUN git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
-    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
-    && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
-    && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs \
-    && sed -i 's/libc::SIOCGIFNAME/libc::SIOCGIFNAME as _/g; s/libc::SIOCGIFADDR/libc::SIOCGIFADDR as _/g; s/msg\.msg_iovlen = iovecs\.len();/msg.msg_iovlen = iovecs.len() as _;/g; s/msg\.msg_controllen = ctl\.len();/msg.msg_controllen = ctl.len() as _;/g; s/msg\.msg_controllen = control_len;/msg.msg_controllen = control_len as _;/g; s/msg\.msg_controllen\.min/(msg.msg_controllen as usize).min/g' /src/buzzs/crates/php-sockets/src/sys.rs \
-    && sed -i 's/libc::semid_ds/[u64; 16]/g' /src/buzzs/crates/php-sysv/src/sys.rs \
-    && sed -i 's/bufs\.len()\.min(64);/bufs.len().min(64) as _;/g' /src/buzzs/crates/servers/single-process/src/sendfile.rs
-WORKDIR /src/buzzs
+RUN git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/ferric \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/ferric/crates/php-sqlite/Cargo.toml \
+    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/ferric/crates/php-stdmisc/src/sys.rs \
+    && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/ferric/crates/php-pcntl/src/sys.rs \
+    && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/ferric/crates/php-posix/src/sys.rs \
+    && sed -i 's/libc::SIOCGIFNAME/libc::SIOCGIFNAME as _/g; s/libc::SIOCGIFADDR/libc::SIOCGIFADDR as _/g; s/msg\.msg_iovlen = iovecs\.len();/msg.msg_iovlen = iovecs.len() as _;/g; s/msg\.msg_controllen = ctl\.len();/msg.msg_controllen = ctl.len() as _;/g; s/msg\.msg_controllen = control_len;/msg.msg_controllen = control_len as _;/g; s/msg\.msg_controllen\.min/(msg.msg_controllen as usize).min/g' /src/ferric/crates/php-sockets/src/sys.rs \
+    && sed -i 's/libc::semid_ds/[u64; 16]/g' /src/ferric/crates/php-sysv/src/sys.rs \
+    && sed -i 's/bufs\.len()\.min(64);/bufs.len().min(64) as _;/g' /src/ferric/crates/servers/single-process/src/sendfile.rs
+WORKDIR /src/ferric
 RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
     && ONIG_LIB_DIR=/opt/onig/lib \
        OPENSSL_STATIC=1 \
@@ -127,10 +127,10 @@ RUN TARGET=$(rustc -vV | sed -n 's/^host: //p') \
     && cp "target/$TARGET/release/php" /usr/local/bin/php-server \
     && rm -rf target /src /opt/onig
 
-FROM gcr.io/distroless/static-debian12 AS buzzs-musl
-ENV PHP_ENGINE=buzzs
+FROM gcr.io/distroless/static-debian12 AS ferric-musl
+ENV PHP_ENGINE=ferric
 COPY --from=raddy-bin /usr/local/bin/raddy /usr/local/bin/raddy
-COPY --from=builder-buzzs-musl /usr/local/bin/php-server /usr/local/bin/php-server
+COPY --from=builder-ferric-musl /usr/local/bin/php-server /usr/local/bin/php-server
 COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80

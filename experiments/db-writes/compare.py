@@ -195,7 +195,7 @@ class Project:
     def compose(self, variant, *args):
         env = dict(
             os.environ,
-            IMAGE_TAG="raddy-buzzs-glibc",
+            IMAGE_TAG="raddy-ferric-glibc",
             RADDY_EMBED_CONFIG="./raddy_embed.worker.json",
             REGISTRY_PREFIX=os.environ.get("REGISTRY_PREFIX")
             or "ghcr.io/htomi425/raddy-php",

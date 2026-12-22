@@ -16,7 +16,7 @@
 Linux、Python 3.10 以上、ローカルの Docker Engine、`!reset` が使える Docker Compose v2（確認環境は v2.40.3）を使います。リポジトリと一時ディレクトリを Docker にマウントできる環境で、リポジトリ直下から実行してください。イメージは事前に取得します。
 
 ```bash
-docker pull ghcr.io/htomi425/raddy-php:raddy-buzzs-glibc
+docker pull ghcr.io/htomi425/raddy-php:raddy-ferric-glibc
 docker pull ghcr.io/hatoo/oha:latest
 docker pull mysql:8.4
 python3 -B -m unittest discover -s experiments/db-writes -q

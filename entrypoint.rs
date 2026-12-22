@@ -18,9 +18,9 @@ fn main() {
     let direct_mode = env::var("DIRECT_MODE").map(|v| v == "1" || v == "true").unwrap_or(false);
 
     let mut php_cmd = Command::new("/usr/local/bin/php-server");
-    if engine == "buzzs" {
-        let queue = env::var("BUZZS_QUEUE").unwrap_or_else(|_| "512".to_string());
-        let net_threads = env::var("BUZZS_NET_THREADS").unwrap_or_else(|_| "2".to_string());
+    if engine == "ferric" {
+        let queue = env::var("FERRIC_QUEUE").unwrap_or_else(|_| "512".to_string());
+        let net_threads = env::var("FERRIC_NET_THREADS").unwrap_or_else(|_| "2".to_string());
         let listen_addr = if direct_mode { "0.0.0.0:80" } else { "127.0.0.1:9000" };
         php_cmd.args([
             "-l",
@@ -34,9 +34,9 @@ fn main() {
             "--network-threads",
             &net_threads,
         ]);
-        let worker = env::var("BUZZS_WORKER").unwrap_or_default();
+        let worker = env::var("FERRIC_WORKER").unwrap_or_default();
         if !worker.is_empty() {
-            let max_requests = env::var("BUZZS_MAX_REQUESTS").unwrap_or_else(|_| "0".to_string());
+            let max_requests = env::var("FERRIC_MAX_REQUESTS").unwrap_or_else(|_| "0".to_string());
             php_cmd.args(["--worker", &worker, "--max-requests", &max_requests]);
         }
     } else {

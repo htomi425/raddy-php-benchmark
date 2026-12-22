@@ -10,8 +10,8 @@ Benchmarks Raddy embedded with Rust PHP runtimes against standalone servers and 
 | --- | --- | ---: |
 | FrankenPHP (official PHP) | `frankenphp-glibc`, `frankenphp-worker-glibc` | 2 |
 | php-rust (standalone) | `php-rust-{glibc,musl}` | 2 |
-| FerricPHP (standalone) | `buzzs-{glibc,musl}`, `buzzs-worker-{glibc,musl}` | 4 |
-| Raddy + FerricPHP | `raddy-buzzs-{glibc,musl}`, `raddy-buzzs-worker-{glibc,musl}` | 4 |
+| FerricPHP (standalone) | `ferric-{glibc,musl}`, `ferric-worker-{glibc,musl}` | 4 |
+| Raddy + FerricPHP | `raddy-ferric-{glibc,musl}`, `raddy-ferric-worker-{glibc,musl}` | 4 |
 | Raddy + php-rust | `raddy-php-rust-{glibc,musl}` | 2 |
 
 `{glibc,musl}` represents two tags each. Worker mode is toggled via startup configuration on the same image. See the [benchmark script](run_bench_and_report.sh) for exact constraints and scenarios.
