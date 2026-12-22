@@ -7,7 +7,6 @@ import json
 import math
 import os
 import secrets
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -153,12 +152,11 @@ def summarize(out):
     return rows
 
 
-async def docker(*args, env=None):
-    tool = shutil.which("docker")
-    if not tool:
-        raise FileNotFoundError("Docker CLI is required")
+async def docker(command, *args, env=None):
+    if command not in ("compose", "image"):
+        raise ValueError("Unexpected Docker subcommand")
     proc = await asyncio.create_subprocess_exec(
-        tool, *args, cwd=ROOT, env=env, stdout=asyncio.subprocess.PIPE
+        "docker", command, *args, cwd=ROOT, env=env, stdout=asyncio.subprocess.PIPE
     )
     try:
         output, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
@@ -167,7 +165,7 @@ async def docker(*args, env=None):
             proc.kill()
             await proc.wait()
     if proc.returncode:
-        raise RuntimeError(f"Docker {args[0]} failed with status {proc.returncode}")
+        raise RuntimeError(f"Docker {command} failed with status {proc.returncode}")
     return output.decode("utf-8")
 
 

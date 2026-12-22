@@ -214,6 +214,23 @@ class WritesTest(unittest.TestCase):
         project.compose.assert_called_with("timestamp", "down", "--timeout", "15")
         self.assertFalse((self.results / "finished.json").exists())
 
+    def test_docker_argument_boundaries(self):
+        proc = Mock(returncode=0, communicate=AsyncMock(return_value=(b"ok", None)))
+        env = {"WRITE_PUBLIC": str(self.work / "test mount")}
+        args = (
+            "compose",
+            "-f",
+            str(self.work / "project with spaces" / "compose.yml"),
+            "config",
+        )
+        with patch("asyncio.create_subprocess_exec", return_value=proc) as launch:
+            self.assertEqual(asyncio.run(compare.docker(*args, env=env)), "ok")
+            with self.assertRaises(ValueError):
+                asyncio.run(compare.docker("--config", "other"))
+        launch.assert_awaited_once_with(
+            "docker", *args, cwd=compare.ROOT, env=env, stdout=asyncio.subprocess.PIPE
+        )
+
     def test_docker_timeout(self):
         proc = Mock(
             returncode=None,
@@ -221,7 +238,6 @@ class WritesTest(unittest.TestCase):
             communicate=AsyncMock(side_effect=asyncio.TimeoutError),
         )
         with (
-            patch("shutil.which", return_value="docker"),
             patch("asyncio.create_subprocess_exec", return_value=proc),
             self.assertRaises(asyncio.TimeoutError),
         ):
