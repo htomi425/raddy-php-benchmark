@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-21T21:08:01Z",
+  "timestamp_utc": "2026-12-22T12:29:41Z",
   "cpu_model": "AMD EPYC 7763 64-Core Processor",
   "logical_cores": 4,
   "arch": "x86_64",
@@ -8,20 +8,27 @@
   "cpuset_app": "0,1",
   "cpuset_mysql": "2",
   "cpuset_bench": "3",
-  "cpu_bench_sha256_ms": 167.17,
-  "runner_name": "GitHub Actions 1000003729",
+  "cpu_bench_sha256_ms": 163.1,
+  "runner_name": "GitHub Actions 1000003801",
   "runner_os": "Linux",
-  "github_run_id": "50899285624",
-  "github_run_number": "74",
-  "github_sha": "40f632f",
+  "github_run_id": "51057599133",
+  "github_run_number": "76",
+  "github_sha": "e66f42a",
   "raddy_worker_settings": {
-    "raddy-buzzs-worker-glibc": {
+    "raddy-ferric-worker-glibc": {
       "threads": 4,
       "queue": 512
     },
-    "raddy-buzzs-worker-musl": {
+    "raddy-ferric-worker-musl": {
       "threads": 4,
       "queue": 512
     }
+  },
+  "mysql_storage": {
+    "filesystem": "tmpfs",
+    "innodb_flush_log_at_trx_commit": 1,
+    "sync_binlog": 1,
+    "log_bin": 1,
+    "tmpfs_bytes": 2147483648
   }
 }
