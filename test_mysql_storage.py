@@ -18,7 +18,7 @@ class MySQLStorageTests(unittest.TestCase):
         self.info = {
             "github_run_number": "73",
             "raddy_worker_settings": {
-                "raddy-buzzs-worker-glibc": {"threads": 4, "queue": 512}
+                "raddy-ferric-worker-glibc": {"threads": 4, "queue": 512}
             },
         }
         self.host.write_text(json.dumps(self.info))

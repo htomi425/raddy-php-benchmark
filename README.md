@@ -10,8 +10,8 @@ Raddy に Rust 製の PHP ランタイムを組み込んだ構成を、単体サ
 | --- | --- | ---: |
 | FrankenPHP 公式 PHP | `frankenphp-glibc`、`frankenphp-worker-glibc` | 2 |
 | php-rust 単体 | `php-rust-{glibc,musl}` | 2 |
-| FerricPHP 単体 | `buzzs-{glibc,musl}`、`buzzs-worker-{glibc,musl}` | 4 |
-| Raddy + FerricPHP | `raddy-buzzs-{glibc,musl}`、`raddy-buzzs-worker-{glibc,musl}` | 4 |
+| FerricPHP 単体 | `ferric-{glibc,musl}`、`ferric-worker-{glibc,musl}` | 4 |
+| Raddy + FerricPHP | `raddy-ferric-{glibc,musl}`、`raddy-ferric-worker-{glibc,musl}` | 4 |
 | Raddy + php-rust | `raddy-php-rust-{glibc,musl}` | 2 |
 
 `{glibc,musl}` はそれぞれ 2 タグを表します。Worker は同じイメージの起動設定で切り替えます。条件とシナリオは [計測スクリプト](run_bench_and_report.sh) で確認できます。

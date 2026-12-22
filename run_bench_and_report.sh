@@ -9,14 +9,14 @@ ALL_TAGS=(
   "frankenphp-worker-glibc"
   "php-rust-glibc"
   "php-rust-musl"
-  "buzzs-glibc"
-  "buzzs-musl"
-  "buzzs-worker-glibc"
-  "buzzs-worker-musl"
-  "raddy-buzzs-glibc"
-  "raddy-buzzs-musl"
-  "raddy-buzzs-worker-glibc"
-  "raddy-buzzs-worker-musl"
+  "ferric-glibc"
+  "ferric-musl"
+  "ferric-worker-glibc"
+  "ferric-worker-musl"
+  "raddy-ferric-glibc"
+  "raddy-ferric-musl"
+  "raddy-ferric-worker-glibc"
+  "raddy-ferric-worker-musl"
   "raddy-php-rust-glibc"
   "raddy-php-rust-musl"
 )
@@ -230,7 +230,7 @@ OHA=(docker compose run --rm --no-deps bench --no-tui -w -t "${OHA_TIMEOUT:-30s}
 
 for TAG in "${TAGS[@]}"; do
   export CADDYFILE="./Caddyfile"
-  export BUZZS_WORKER=""
+  export FERRIC_WORKER=""
   export RADDY_EMBED_CONFIG="./raddy_embed.json"
 
   case "${TAG}" in
@@ -242,20 +242,20 @@ for TAG in "${TAGS[@]}"; do
       export IMAGE_TAG="frankenphp-glibc"
       export CADDYFILE="./Caddyfile.frankenphp.worker"
       ;;
-    buzzs-worker-glibc)
-      export IMAGE_TAG="buzzs-glibc"
-      export BUZZS_WORKER="/var/www/html/worker.php"
+    ferric-worker-glibc)
+      export IMAGE_TAG="ferric-glibc"
+      export FERRIC_WORKER="/var/www/html/worker.php"
       ;;
-    buzzs-worker-musl)
-      export IMAGE_TAG="buzzs-musl"
-      export BUZZS_WORKER="/var/www/html/worker.php"
+    ferric-worker-musl)
+      export IMAGE_TAG="ferric-musl"
+      export FERRIC_WORKER="/var/www/html/worker.php"
       ;;
-    raddy-buzzs-worker-glibc)
-      export IMAGE_TAG="raddy-buzzs-glibc"
+    raddy-ferric-worker-glibc)
+      export IMAGE_TAG="raddy-ferric-glibc"
       export RADDY_EMBED_CONFIG="./raddy_embed.worker.json"
       ;;
-    raddy-buzzs-worker-musl)
-      export IMAGE_TAG="raddy-buzzs-musl"
+    raddy-ferric-worker-musl)
+      export IMAGE_TAG="raddy-ferric-musl"
       export RADDY_EMBED_CONFIG="./raddy_embed.worker.json"
       ;;
     *)
@@ -336,7 +336,7 @@ for TAG in "${TAGS[@]}"; do
 
   # Capture the actual mounted settings after all timings and cgroup snapshots.
   case "${TAG}" in
-    raddy-buzzs-worker-glibc|raddy-buzzs-worker-musl)
+    raddy-ferric-worker-glibc|raddy-ferric-worker-musl)
       if ! docker exec bench-app /usr/local/bin/entrypoint --cat /etc/caddy/raddy.json | \
            python3 raddy_worker_settings.py "${RESULTS_DIR}/host_info.json" "${TAG}"; then
         echo "WARNING: Could not record worker settings for ${TAG}" >&2

@@ -8,20 +8,20 @@ RUN RUSTFLAGS="-C target-feature=+crt-static" rustc -O /tmp/entrypoint.rs -o /us
     && strip /usr/local/bin/entrypoint
 
 # 1. Raddy + FerricPHP (glibc -> distroless/cc-debian12)
-FROM rust:bookworm AS builder-raddy-buzzs-glibc
+FROM rust:bookworm AS builder-raddy-ferric-glibc
 ARG CARGO_PROFILE_RELEASE_LTO
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git pkg-config build-essential libonig-dev cmake \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
-    && git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
-    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/buzzs/crates/php-cli/Cargo.toml \
-    && printf 'pub mod extensions;\n' > /src/buzzs/crates/php-cli/src/lib.rs
+    && git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/ferric \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/ferric/crates/php-sqlite/Cargo.toml \
+    && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/ferric/crates/php-cli/Cargo.toml \
+    && printf 'pub mod extensions;\n' > /src/ferric/crates/php-cli/src/lib.rs
 
 COPY raddy-php-embed/Cargo.toml /src/raddy-php-embed/Cargo.toml
-RUN cp /src/buzzs/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml \
+RUN cp /src/ferric/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml \
     && mkdir -p /src/raddy-php-embed/src \
     && printf 'fn main() {}\n' > /src/raddy-php-embed/src/main.rs
 WORKDIR /src/raddy-php-embed
@@ -41,17 +41,17 @@ RUN touch src/main.rs \
     && ldd /usr/local/bin/raddy-php-embed | awk '/=> \// {print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+|ld-linux[^/]*)\.so' | xargs -r -I{} cp --parents -L {} /runtime-libs/ \
     && rm -rf target /src
 
-FROM gcr.io/distroless/cc-debian12 AS raddy-buzzs-glibc
+FROM gcr.io/distroless/cc-debian12 AS raddy-ferric-glibc
 ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
-COPY --from=builder-raddy-buzzs-glibc /runtime-libs/ /
-COPY --from=builder-raddy-buzzs-glibc /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
+COPY --from=builder-raddy-ferric-glibc /runtime-libs/ /
+COPY --from=builder-raddy-ferric-glibc /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
 COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY raddy_embed.json /etc/caddy/raddy.json
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/raddy-php-embed", "run", "--config", "/etc/caddy/raddy.json"]
 
 # 2. Raddy + FerricPHP (musl static -> distroless/static-debian12)
-FROM rust:alpine AS builder-raddy-buzzs-musl
+FROM rust:alpine AS builder-raddy-ferric-musl
 ARG CARGO_PROFILE_RELEASE_LTO
 RUN apk add --no-cache git musl-dev gcc g++ make curl binutils cmake \
     zlib-dev zlib-static openssl-dev openssl-libs-static pcre2-dev \
@@ -64,19 +64,19 @@ RUN mkdir -p /tmp/onig-src && cd /tmp/onig-src \
     && make -j"$(nproc)" && make install \
     && rm -rf /tmp/onig-src
 RUN git clone --depth 1 https://github.com/fokx/raddy.git /src/raddy && sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' /src/raddy/crates/raddy-http/src/server.rs \
-    && git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/buzzs \
-    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/buzzs/crates/php-sqlite/Cargo.toml \
-    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/buzzs/crates/php-stdmisc/src/sys.rs \
-    && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/buzzs/crates/php-pcntl/src/sys.rs \
-    && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/buzzs/crates/php-posix/src/sys.rs \
-    && sed -i 's/libc::SIOCGIFNAME/libc::SIOCGIFNAME as _/g; s/libc::SIOCGIFADDR/libc::SIOCGIFADDR as _/g; s/msg\.msg_iovlen = iovecs\.len();/msg.msg_iovlen = iovecs.len() as _;/g; s/msg\.msg_controllen = ctl\.len();/msg.msg_controllen = ctl.len() as _;/g; s/msg\.msg_controllen = control_len;/msg.msg_controllen = control_len as _;/g; s/msg\.msg_controllen\.min/(msg.msg_controllen as usize).min/g' /src/buzzs/crates/php-sockets/src/sys.rs \
-    && sed -i 's/libc::semid_ds/[u64; 16]/g' /src/buzzs/crates/php-sysv/src/sys.rs \
-    && sed -i 's/bufs\.len()\.min(64);/bufs.len().min(64) as _;/g' /src/buzzs/crates/servers/single-process/src/sendfile.rs \
-    && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/buzzs/crates/php-cli/Cargo.toml \
-    && printf 'pub mod extensions;\n' > /src/buzzs/crates/php-cli/src/lib.rs
+    && git clone --depth 1 https://github.com/FerricPHP/FerricPHP.git /src/ferric \
+    && sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' /src/ferric/crates/php-sqlite/Cargo.toml \
+    && sed -i 's/libc::mbstate_t/[u64; 16]/g' /src/ferric/crates/php-stdmisc/src/sys.rs \
+    && sed -i 's/libc::__priority_which_t/libc::c_int/g' /src/ferric/crates/php-pcntl/src/sys.rs \
+    && sed -i 's/libc::__rlimit_resource_t/libc::c_int/g' /src/ferric/crates/php-posix/src/sys.rs \
+    && sed -i 's/libc::SIOCGIFNAME/libc::SIOCGIFNAME as _/g; s/libc::SIOCGIFADDR/libc::SIOCGIFADDR as _/g; s/msg\.msg_iovlen = iovecs\.len();/msg.msg_iovlen = iovecs.len() as _;/g; s/msg\.msg_controllen = ctl\.len();/msg.msg_controllen = ctl.len() as _;/g; s/msg\.msg_controllen = control_len;/msg.msg_controllen = control_len as _;/g; s/msg\.msg_controllen\.min/(msg.msg_controllen as usize).min/g' /src/ferric/crates/php-sockets/src/sys.rs \
+    && sed -i 's/libc::semid_ds/[u64; 16]/g' /src/ferric/crates/php-sysv/src/sys.rs \
+    && sed -i 's/bufs\.len()\.min(64);/bufs.len().min(64) as _;/g' /src/ferric/crates/servers/single-process/src/sendfile.rs \
+    && printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> /src/ferric/crates/php-cli/Cargo.toml \
+    && printf 'pub mod extensions;\n' > /src/ferric/crates/php-cli/src/lib.rs
 
 COPY raddy-php-embed/Cargo.toml /src/raddy-php-embed/Cargo.toml
-RUN cp /src/buzzs/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml \
+RUN cp /src/ferric/rust-toolchain.toml /src/raddy-php-embed/rust-toolchain.toml \
     && mkdir -p /src/raddy-php-embed/src \
     && printf 'fn main() {}\n' > /src/raddy-php-embed/src/main.rs
 WORKDIR /src/raddy-php-embed
@@ -104,8 +104,8 @@ RUN touch src/main.rs \
     && cp "target/$TARGET/release/raddy-php-embed" /usr/local/bin/raddy-php-embed \
     && rm -rf target /src /opt/onig
 
-FROM gcr.io/distroless/static-debian12 AS raddy-buzzs-musl
-COPY --from=builder-raddy-buzzs-musl /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
+FROM gcr.io/distroless/static-debian12 AS raddy-ferric-musl
+COPY --from=builder-raddy-ferric-musl /usr/local/bin/raddy-php-embed /usr/local/bin/raddy-php-embed
 COPY --from=builder-entrypoint /usr/local/bin/entrypoint /usr/local/bin/entrypoint
 COPY raddy_embed.json /etc/caddy/raddy.json
 EXPOSE 80

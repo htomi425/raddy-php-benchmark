@@ -46,7 +46,7 @@ jobs:
         run: |
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           export REGISTRY_PREFIX="ghcr.io/${OWNER_LOWER}/raddy-php"
-          ALL_TAGS="frankenphp-glibc php-rust-glibc php-rust-musl buzzs-glibc buzzs-musl raddy-buzzs-glibc raddy-buzzs-musl raddy-php-rust-glibc raddy-php-rust-musl"
+          ALL_TAGS="frankenphp-glibc php-rust-glibc php-rust-musl ferric-glibc ferric-musl raddy-ferric-glibc raddy-ferric-musl raddy-php-rust-glibc raddy-php-rust-musl"
           printf '%s\n' $ALL_TAGS | xargs -P 4 -I {} sh -c '
             docker pull "${REGISTRY_PREFIX}:{}" && docker tag "${REGISTRY_PREFIX}:{}" "raddy-php:{}"
           '

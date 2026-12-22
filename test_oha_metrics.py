@@ -64,7 +64,7 @@ class MetricsTests(unittest.TestCase):
 
     def test_dirty_baseline(self):
         self.write(BASELINE_TAG, sample(20, 1))
-        self.write("raddy-buzzs-worker-glibc", sample(16))
+        self.write("raddy-ferric-worker-glibc", sample(16))
         table = render_oha_table("test", self.root, "cpu")
         self.assertIn("**8.0**", table)
         self.assertNotIn("**10.0**", table)
@@ -72,8 +72,8 @@ class MetricsTests(unittest.TestCase):
 
     def test_ratio_and_rank_require_clean_results(self):
         self.write(BASELINE_TAG, sample(16))
-        self.write("raddy-buzzs-worker-glibc", sample(24))
-        self.write("buzzs-worker-glibc", sample(100, aborted=1))
+        self.write("raddy-ferric-worker-glibc", sample(24))
+        self.write("ferric-worker-glibc", sample(100, aborted=1))
         self.write("php-rust-glibc", sample(150, other=2))
         table = render_oha_table("test", self.root, "cpu")
         self.assertIn("**12.0** | 1.50× | 10.00 | 5.00 | 15.00 | 20.00", table)
@@ -97,7 +97,7 @@ class MetricsTests(unittest.TestCase):
         data = sample(100)
         data["summary"]["totalData"] -= 1
         self.write(BASELINE_TAG, data)
-        self.write("raddy-buzzs-worker-glibc", sample(16))
+        self.write("raddy-ferric-worker-glibc", sample(16))
         table = render_oha_table("test", self.root, "cpu")
         self.assertIn("受信量不一致（9,899 B、期待 9,900 B）・比較対象外", table)
         self.assertIn("**8.0** | - |", table)

@@ -39,10 +39,10 @@ services:
       DB_NAME: benchdb
       DB_PORT: 3306
       PHP_WORKERS: "${PHP_WORKERS:-4}"
-      BUZZS_QUEUE: "${BUZZS_QUEUE:-512}"
-      BUZZS_NET_THREADS: "${BUZZS_NET_THREADS:-2}"
-      BUZZS_WORKER: "${BUZZS_WORKER:-}"
-      BUZZS_MAX_REQUESTS: "${BUZZS_MAX_REQUESTS:-0}"
+      FERRIC_QUEUE: "${FERRIC_QUEUE:-512}"
+      FERRIC_NET_THREADS: "${FERRIC_NET_THREADS:-2}"
+      FERRIC_WORKER: "${FERRIC_WORKER:-}"
+      FERRIC_MAX_REQUESTS: "${FERRIC_MAX_REQUESTS:-0}"
       DIRECT_MODE: "${DIRECT_MODE:-1}"
     volumes:
       - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro

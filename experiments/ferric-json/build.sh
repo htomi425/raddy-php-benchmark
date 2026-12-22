@@ -42,7 +42,7 @@ checkout() {
   test "$(git -C "$dest" rev-parse HEAD)" = "$sha"
 }
 
-checkout FerricPHP/FerricPHP eeb64f973595117486a34a29a240dabb96ec149a buzzs
+checkout FerricPHP/FerricPHP eeb64f973595117486a34a29a240dabb96ec149a ferric
 checkout fokx/raddy b5fd5dfcfe167db7d9dda7bdaa33df2dd5846cf6 raddy
 mkdir "$work/probe"
 cp -R "$here"/../../raddy-php-embed/{Cargo.toml,src} "$work/probe/"
@@ -54,9 +54,9 @@ fi
 cd "$work"
 sed -i 's|/src/|../|g' probe/Cargo.toml
 sed -i 's/Ok((tcp_stream, remote_addr)) => {/Ok((tcp_stream, remote_addr)) => { let _ = tcp_stream.set_nodelay(true);/' raddy/crates/raddy-http/src/server.rs
-sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' buzzs/crates/php-sqlite/Cargo.toml
-printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> buzzs/crates/php-cli/Cargo.toml
-printf 'pub mod extensions;\n' > buzzs/crates/php-cli/src/lib.rs
+sed -i 's/features = \["min_sqlite_version_3_34_1"\]/features = ["min_sqlite_version_3_34_1", "bundled"]/' ferric/crates/php-sqlite/Cargo.toml
+printf '\n[lib]\nname = "php_cli"\npath = "src/lib.rs"\n' >> ferric/crates/php-cli/Cargo.toml
+printf 'pub mod extensions;\n' > ferric/crates/php-cli/src/lib.rs
 
 export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 export CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_INCREMENTAL=false
@@ -96,16 +96,16 @@ build_pair() {
 
 if [[ "$pgo" == true ]]; then
   build_pair stock gen optimized
-  git -C ../buzzs apply "$here/01-encode.patch"
-  git -C ../buzzs apply "$here/02-blocks.patch"
+  git -C ../ferric apply "$here/01-encode.patch"
+  git -C ../ferric apply "$here/02-blocks.patch"
   build_pair blocks genblocks optimizedblocks
   cmp "$work/gen.train.json" "$work/genblocks.train.json"
 else
   for variant in "${variants[@]}"; do
     case "$variant" in
-      tuned)  git -C ../buzzs apply "$here/01-encode.patch" ;;
-      blocks) git -C ../buzzs apply "$here/02-blocks.patch" ;;
-      bound)  git -C ../buzzs apply "$here/03-bound.patch" ;;
+      tuned)  git -C ../ferric apply "$here/01-encode.patch" ;;
+      blocks) git -C ../ferric apply "$here/02-blocks.patch" ;;
+      bound)  git -C ../ferric apply "$here/03-bound.patch" ;;
     esac
     cargo test --release --locked --lib -p php-json -p php-ext-json
     cargo build --release --locked
