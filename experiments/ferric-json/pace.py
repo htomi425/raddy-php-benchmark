@@ -12,6 +12,7 @@ from pathlib import Path
 from statistics import median
 
 import bench
+import request_times
 
 LANGUAGES = ("ascii", "ja")
 SECONDS = 30
@@ -34,6 +35,15 @@ def measurement(data, size, count, dest):
     return rps, p99
 
 
+def read_trial(raw, dest, size, rate, seconds):
+    count = rate * seconds
+    if dest.suffix == ".gz":
+        data, times = request_times.unpack(raw, rate, count, size)
+    else:
+        data, times = json.loads(raw), None
+    return measurement(data, size, count, dest), times
+
+
 async def trial(binary, folder, cpus, expected, rate, seconds, dest):
     app, client = cpus
     count = rate * seconds
@@ -48,9 +58,18 @@ async def trial(binary, folder, cpus, expected, rate, seconds, dest):
     ]
     async with bench.server(binary, app, folder, expected) as port:
         await bench.load(client, port, 30, min(2, seconds), expected[0])
-        raw = await bench.run_oha(client, port, "/large.php", options, seconds + 60)
+        if dest.suffix == ".gz":
+            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                db = Path(tmp) / "oha.sqlite"
+                options.extend(["--db-url", str(db)])
+                raw = await bench.run_oha(
+                    client, port, "/large.php", options, seconds + 60
+                )
+                raw = request_times.pack(raw, db)
+        else:
+            raw = await bench.run_oha(client, port, "/large.php", options, seconds + 60)
         dest.write_bytes(raw)
-        return measurement(json.loads(raw), expected[0], count, dest)
+        return read_trial(raw, dest, expected[0], rate, seconds)
 
 
 def summary(results):
@@ -112,7 +131,7 @@ def verified_hashes(previous, plan_hash, count):
     return hashes
 
 
-def restore(previous, out, schedule, seconds):
+def restore(previous, out, schedule, seconds, timings=False):
     """Copy only whole groups confirmed after all four final body probes."""
     if previous is None:
         return []
@@ -122,7 +141,7 @@ def restore(previous, out, schedule, seconds):
     results = []
     for step, digest in zip(schedule[: len(hashes)], hashes, strict=True):
         _, rate, lang, _ = step
-        dest = out / filename(step)
+        dest = out / filename(step, timings)
         src = previous / dest.name
         if src.is_symlink() or not src.is_file():
             raise ValueError(f"Expected a regular measurement file at {src}")
@@ -130,17 +149,30 @@ def restore(previous, out, schedule, seconds):
         if hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError(f"Modified measurement: {src}")
         size = bench.EXPECTED[300, lang][0]
-        results.append(measurement(json.loads(raw), size, rate * seconds, src))
+        results.append(read_trial(raw, src, size, rate, seconds))
         dest.write_bytes(raw)
     return results
 
 
-def filename(step):
+def filename(step, timings=False):
     i, rate, lang, mode = step
-    return f"{i}_{rate}_{lang}_{mode}.json"
+    return f"{i}_{rate}_{lang}_{mode}.json" + (".gz" if timings else "")
 
 
-def prepare(bins, cases, cpus, seconds, smoke):
+async def timing_version():
+    process = await asyncio.create_subprocess_exec(
+        bench.tool("oha"), "--version", stdout=asyncio.subprocess.PIPE
+    )
+    try:
+        raw, _ = await asyncio.wait_for(process.communicate(), timeout=5)
+    finally:
+        await bench.stop(process)
+    if process.returncode or raw.strip() != b"oha 1.17.0":
+        raise ValueError("--timings expects oha 1.17.0")
+    return raw.decode().strip()
+
+
+async def prepare(bins, cases, cpus, seconds, smoke, timings=False):
     bench.check_build(bins, boundary=False, pgo=True)
     plan = {
         "cpus": cpus,
@@ -152,6 +184,10 @@ def prepare(bins, cases, cpus, seconds, smoke):
         "build": (bins / "SHA256SUMS").read_text().splitlines(),
         "schedule": list(bench.schedule(bench.PGO, cases, smoke)),
     }
+    if timings:
+        plan["timings"] = await timing_version()
+        module = Path(request_times.__file__).resolve()
+        plan["inputs"][str(module.relative_to(bench.ROOT))] = bench.file_hash(module)
     out = Path(tempfile.mkdtemp(prefix="pace-", dir=bins))
     write_json(out / "plan.json", plan)
     for lang in LANGUAGES:
@@ -159,15 +195,25 @@ def prepare(bins, cases, cpus, seconds, smoke):
     return out, plan["schedule"]
 
 
-async def run(bins, values, smoke, resume=None):
+def finish(out, results, traces, smoke):
+    if traces:
+        write_json(out / "timings.json", traces)
+    if not smoke:
+        report = summary(results)
+        write_json(out / "summary.json", report)
+        print(json.dumps(report, indent=2))
+
+
+async def run(bins, values, smoke, resume=None, timings=False):
     allowed = sorted(os.sched_getaffinity(0))
     cpus = allowed[0], allowed[min(1, len(allowed) - 1)]
     seconds = 1 if smoke else SECONDS
-    out, schedule = prepare(bins, rates(values), cpus, seconds, smoke)
+    out, schedule = await prepare(bins, rates(values), cpus, seconds, smoke, timings)
     print(f"app CPU {cpus[0]}, client CPU {cpus[1]}, results {out}", flush=True)
     if cpus[0] == cpus[1]:
         print("Only one CPU available. Client and server will contend for it.")
-    reused = restore(resume, out, schedule, seconds)
+    reused = restore(resume, out, schedule, seconds, timings)
+    traces = []
     checkpoint = {
         "plan_sha256": bench.file_hash(out / "plan.json"),
         "verified": [],
@@ -178,14 +224,18 @@ async def run(bins, values, smoke, resume=None):
         print(f"Restored {len(reused)} verified trials from {resume}", flush=True)
     results = defaultdict(list)
     for index, step in enumerate(schedule):
-        _, rate, lang, mode = step
-        dest = out / filename(step)
+        turn, rate, lang, mode = step
+        dest = out / filename(step, timings)
         if index < len(reused):
-            sample = reused[index]
+            sample, times = reused[index]
         else:
             expected = bench.EXPECTED[300, lang]
-            sample = await trial(
+            sample, times = await trial(
                 bins / mode, out / lang, cpus, expected, rate, seconds, dest
+            )
+        if timings:
+            traces.append(
+                dict(round=turn, rate=rate, language=lang, variant=mode, **times)
             )
         results[rate, lang, mode].append(sample)
         checkpoint["verified"].append(bench.file_hash(dest))
@@ -195,10 +245,7 @@ async def run(bins, values, smoke, resume=None):
             f"{dest.stem}  {sample[0]:,.1f} HTTP 200/s  p99 {sample[1]:.2f} ms",
             flush=True,
         )
-    if not smoke:
-        report = summary(results)
-        write_json(out / "summary.json", report)
-        print(json.dumps(report, indent=2))
+    finish(out, results, traces, smoke)
     return out
 
 
@@ -221,11 +268,22 @@ if __name__ == "__main__":
         type=Path,
         help="reuse verified groups from an interrupted pace directory",
     )
+    parser.add_argument(
+        "--timings",
+        action="store_true",
+        help="record per-request oha times and bound scheduled p99",
+    )
     args = parser.parse_args()
     try:
         rates(args.rates)
     except ValueError as error:
         parser.error(str(error))
     asyncio.run(
-        run(args.binaries.resolve(strict=True), args.rates, args.smoke, args.resume)
+        run(
+            args.binaries.resolve(strict=True),
+            args.rates,
+            args.smoke,
+            args.resume,
+            args.timings,
+        )
     )
