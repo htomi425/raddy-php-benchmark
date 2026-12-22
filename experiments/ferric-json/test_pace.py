@@ -30,7 +30,7 @@ async def server(binary, app, folder, expected):
 async def recorded_trial(binary, folder, cpus, expected, rate, seconds, dest):
     data = sample(rate * seconds)
     dest.write_text(json.dumps(data))
-    return pace.measurement(data, expected[0], rate * seconds, dest)
+    return pace.measurement(data, expected[0], rate * seconds, dest), None
 
 
 class PaceTests(unittest.TestCase):
