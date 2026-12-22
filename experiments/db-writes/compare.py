@@ -153,11 +153,29 @@ def summarize(out):
 
 
 async def docker(command, *args, env=None):
-    if command not in ("compose", "image"):
+    if command == "compose":
+        proc = await asyncio.create_subprocess_exec(
+            "docker",
+            "compose",
+            *args,
+            cwd=ROOT,
+            env=env,
+            stdout=asyncio.subprocess.PIPE,
+        )
+    elif command == "inspect":
+        proc = await asyncio.create_subprocess_exec(
+            "docker",
+            "image",
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            "--",
+            *args,
+            cwd=ROOT,
+            stdout=asyncio.subprocess.PIPE,
+        )
+    else:
         raise ValueError("Unexpected Docker subcommand")
-    proc = await asyncio.create_subprocess_exec(
-        "docker", command, *args, cwd=ROOT, env=env, stdout=asyncio.subprocess.PIPE
-    )
     try:
         output, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
     finally:
@@ -212,9 +230,7 @@ class Project:
         if "/var/lib/mysql:rw,size=2g" not in services["mysql"].get("tmpfs", []):
             raise ValueError("Expected a temporary MySQL data directory")
         images = {s["image"] for s in services.values()}
-        ids = asyncio.run(
-            docker("image", "inspect", "--format", "{{.Id}}", "--", *sorted(images))
-        ).splitlines()
+        ids = asyncio.run(docker("inspect", *sorted(images))).splitlines()
         return {
             "images": dict(zip(sorted(images), ids, strict=True)),
             "cpus": {k: v["cpuset"] for k, v in services.items()},

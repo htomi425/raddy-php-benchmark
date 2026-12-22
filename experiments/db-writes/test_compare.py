@@ -231,6 +231,26 @@ class WritesTest(unittest.TestCase):
             "docker", *args, cwd=compare.ROOT, env=env, stdout=asyncio.subprocess.PIPE
         )
 
+    def test_only_image_names_follow_inspect_options(self):
+        proc = Mock(returncode=0, communicate=AsyncMock(return_value=(b"id\n", None)))
+        with patch("asyncio.create_subprocess_exec", return_value=proc) as launch:
+            self.assertEqual(
+                asyncio.run(compare.docker("inspect", "local:app")), "id\n"
+            )
+            with self.assertRaises(ValueError):
+                asyncio.run(compare.docker("image", "other"))
+        launch.assert_awaited_once_with(
+            "docker",
+            "image",
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            "--",
+            "local:app",
+            cwd=compare.ROOT,
+            stdout=asyncio.subprocess.PIPE,
+        )
+
     def test_docker_timeout(self):
         proc = Mock(
             returncode=None,
